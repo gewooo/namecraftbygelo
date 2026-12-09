@@ -182,74 +182,6 @@ function preserveNameTokens(source, parts) {
 }
 
 function formatNameParts(last, first, middle, suffix) {
-  const now = Date.now();
-  const recentEvents = analyticsEvents.filter(
-    (event) => now - new Date(event.event_at).getTime() <= 30 * 24 * 60 * 60 * 1000,
-  );
-  const pageViews = recentEvents.filter((event) => event.event_type === "page_view");
-  const uploads = recentEvents.filter((event) => event.event_type === "file_upload");
-  const downloads = recentEvents.filter((event) => event.event_type === "workbook_download");
-  const formattedRows = downloads.reduce(
-    (total, event) => total + (Number(event.metadata?.row_count) || 0),
-    0,
-  );
-  const uniqueVisitors = new Set(recentEvents.map((event) => event.visitor_id).filter(Boolean)).size;
-  const activity = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date();
-    date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() - (6 - index));
-    const next = new Date(date);
-    next.setDate(next.getDate() + 1);
-    const count = recentEvents.filter((event) => {
-      const eventDate = new Date(event.event_at);
-      return eventDate >= date && eventDate < next;
-    }).length;
-    return {
-      label: date.toLocaleDateString(undefined, { weekday: "short" }),
-      count,
-    };
-  });
-  const maxActivity = Math.max(1, ...activity.map((day) => day.count));
-
-  const loadSupabaseAnalytics = async () => {
-    setAnalyticsLoading(true);
-    const supabaseUrl = document.querySelector('meta[name="supabase-url"]')?.content?.trim();
-    const supabaseKey = document.querySelector('meta[name="supabase-anon-key"]')?.content?.trim();
-    if (supabaseUrl && supabaseKey) {
-      try {
-        const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-        const response = await fetch(
-          `${supabaseUrl.replace(/\/$/, "")}/rest/v1/analytics_events?event_at=gte.${cutoff}&select=*&order=event_at.desc&limit=1000`,
-          {
-            headers: {
-              apikey: supabaseKey,
-              Authorization: `Bearer ${supabaseKey}`,
-            },
-          },
-        );
-        if (response.ok) {
-          const remoteEvents = await response.json();
-          if (Array.isArray(remoteEvents)) {
-            setAnalyticsEvents(remoteEvents);
-            localStorage.setItem("analytics-events", JSON.stringify(remoteEvents));
-          }
-        }
-      } catch {
-        setAnalyticsEvents(analyticsEventsValue());
-      }
-    }
-    setAnalyticsLoading(false);
-  };
-
-  const openAnalytics = () => {
-    if (showAnalytics) {
-      setShowAnalytics(false);
-      return;
-    }
-    setShowAnalytics(true);
-    loadSupabaseAnalytics();
-  };
-
   return (
     [last, first].filter(Boolean).join(", ") +
     (middle ? ` ${middle}` : "") +
@@ -927,6 +859,76 @@ function App() {
       setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
     });
     downloadWorkbook(result.rows, fileName, companyDeployment, agents);
+  };
+
+  const now = Date.now();
+  const recentEvents = analyticsEvents.filter(
+    (event) => now - new Date(event.event_at).getTime() <= 30 * 24 * 60 * 60 * 1000,
+  );
+  const pageViews = recentEvents.filter((event) => event.event_type === "page_view");
+  const uploads = recentEvents.filter((event) => event.event_type === "file_upload");
+  const downloads = recentEvents.filter((event) => event.event_type === "workbook_download");
+  const formattedRows = downloads.reduce(
+    (total, event) => total + (Number(event.metadata?.row_count) || 0),
+    0,
+  );
+  const uniqueVisitors = new Set(
+    recentEvents.map((event) => event.visitor_id).filter(Boolean),
+  ).size;
+  const activity = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - (6 - index));
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    const count = recentEvents.filter((event) => {
+      const eventDate = new Date(event.event_at);
+      return eventDate >= date && eventDate < next;
+    }).length;
+    return {
+      label: date.toLocaleDateString(undefined, { weekday: "short" }),
+      count,
+    };
+  });
+  const maxActivity = Math.max(1, ...activity.map((day) => day.count));
+
+  const loadSupabaseAnalytics = async () => {
+    setAnalyticsLoading(true);
+    const supabaseUrl = document.querySelector('meta[name="supabase-url"]')?.content?.trim();
+    const supabaseKey = document.querySelector('meta[name="supabase-anon-key"]')?.content?.trim();
+    if (supabaseUrl && supabaseKey) {
+      try {
+        const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+        const response = await fetch(
+          `${supabaseUrl.replace(/\/$/, "")}/rest/v1/analytics_events?event_at=gte.${cutoff}&select=*&order=event_at.desc&limit=1000`,
+          {
+            headers: {
+              apikey: supabaseKey,
+              Authorization: `Bearer ${supabaseKey}`,
+            },
+          },
+        );
+        if (response.ok) {
+          const remoteEvents = await response.json();
+          if (Array.isArray(remoteEvents)) {
+            setAnalyticsEvents(remoteEvents);
+            localStorage.setItem("analytics-events", JSON.stringify(remoteEvents));
+          }
+        }
+      } catch {
+        setAnalyticsEvents(analyticsEventsValue());
+      }
+    }
+    setAnalyticsLoading(false);
+  };
+
+  const openAnalytics = () => {
+    if (showAnalytics) {
+      setShowAnalytics(false);
+      return;
+    }
+    setShowAnalytics(true);
+    loadSupabaseAnalytics();
   };
 
   return (
