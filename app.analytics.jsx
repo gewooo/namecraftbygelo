@@ -1004,7 +1004,8 @@ function App() {
             </div>
           </div>
           <p className="analytics-note">
-            Local activity is stored in this browser. Connect Supabase in the page configuration to keep and view shared analytics.
+            Shared analytics are connected to Supabase. Recent activity is
+            cached in this browser when Supabase is unavailable.
           </p>
         </section>
       ) : (

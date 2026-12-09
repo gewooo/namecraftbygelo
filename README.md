@@ -3,7 +3,7 @@
 A browser-only React app for turning Excel name lists into the 19-column IMS Main Encoding template.
 
 
-Use `See analytics` to review website visits, uploads, downloads, formatted row counts, and seven-day activity. The analytics panel uses browser storage by default and does not collect names or workbook contents.
+Use `See analytics` to review website visits, uploads, downloads, formatted row counts, and seven-day activity. Supabase provides shared analytics, while the latest activity is cached locally for availability and does not collect names or workbook contents.
 
 ## Supabase analytics
 
