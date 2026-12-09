@@ -917,9 +917,6 @@ function App() {
           >
             {darkMode ? "☀ LIGHT" : "☾ DARK"}
           </button>
-          <span className="topbar-note">
-            Strictly for IMS NCR operations use
-          </span>
           <button className="theme-toggle" type="button" onClick={() => showDashboard ? setShowDashboard(false) : openDashboard()}>
             {showDashboard ? "FORMATTER" : "SEE DASHBOARD"}
           </button>

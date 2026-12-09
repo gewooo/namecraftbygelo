@@ -2,7 +2,6 @@
 
 A browser-only React app for turning Excel name lists into the 19-column IMS Main Encoding template.
 
-This tool is strictly for IMS NCR operations use.
 
 Use `See dashboard` to review locally saved company payment totals and agent company counts for the current month. A record is saved when the formatted workbook is downloaded.
 
