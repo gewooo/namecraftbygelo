@@ -966,9 +966,7 @@ function App() {
           <span className="status-dot"></span> {trainingStatus.toUpperCase()}
         </div>
         <h1>
-          Names that look
-          <br />
-          <em>right</em>, every time.
+          For Encoding
         </h1>
         <p>
           Drop in your Excel list. Separate, clean, and format every name
