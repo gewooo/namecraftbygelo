@@ -3,13 +3,13 @@
 A browser-only React app for turning Excel name lists into the 19-column IMS Main Encoding template.
 
 
-Use `See analytics` to review website visits, uploads, downloads, formatted row counts, and seven-day activity. Supabase provides shared analytics, while the latest activity is cached locally for availability and does not collect names or workbook contents.
+Use `See analytics` to sign in and review private website visits, uploads, downloads, formatted row counts, and seven-day activity. Event collection remains anonymous; only authenticated users can read the analytics table.
 
 ## Supabase analytics
 
 Run `supabase-analytics.sql` in the Supabase SQL Editor. Then add your project URL and public anonymous key to the `supabase-url` and `supabase-anon-key` meta tags in `index.html`.
 
-The migration creates `public.analytics_events` with `event_type`, `visitor_id`, `session_id`, `page_path`, `metadata`, and `event_at`. It enables anonymous inserts and reads for this table and adds indexes for reporting.
+The migration creates `public.analytics_events` with `event_type`, `visitor_id`, `session_id`, `page_path`, `metadata`, and `event_at`. It enables anonymous inserts and authenticated reads. Create one Supabase Auth account for yourself, then sign in from the analytics panel. Anyone with that account credentials can view the analytics.
 
 ## Run it
 

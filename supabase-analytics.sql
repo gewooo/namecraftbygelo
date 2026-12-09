@@ -26,9 +26,9 @@ create policy "analytics anonymous insert"
   to anon
   with check (true);
 
-drop policy if exists "analytics anonymous read" on public.analytics_events;
-create policy "analytics anonymous read"
+drop policy if exists "analytics authenticated read" on public.analytics_events;
+create policy "analytics authenticated read"
   on public.analytics_events
   for select
-  to anon
+  to authenticated
   using (true);

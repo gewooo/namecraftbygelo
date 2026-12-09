@@ -592,6 +592,12 @@ function App() {
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [analyticsEvents, setAnalyticsEvents] = useState(analyticsEventsValue);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsEmail, setAnalyticsEmail] = useState("");
+  const [analyticsPassword, setAnalyticsPassword] = useState("");
+  const [analyticsLoginError, setAnalyticsLoginError] = useState("");
+  const [analyticsAccessToken, setAnalyticsAccessToken] = useState(
+    () => sessionStorage.getItem("analytics-access-token") || "",
+  );
   const [darkMode, setDarkMode] = useState(
     () => localStorage.getItem("dark-mode") === "true",
   );
@@ -892,11 +898,11 @@ function App() {
   });
   const maxActivity = Math.max(1, ...activity.map((day) => day.count));
 
-  const loadSupabaseAnalytics = async () => {
+  const loadSupabaseAnalytics = async (accessToken = analyticsAccessToken) => {
     setAnalyticsLoading(true);
     const supabaseUrl = document.querySelector('meta[name="supabase-url"]')?.content?.trim();
     const supabaseKey = document.querySelector('meta[name="supabase-anon-key"]')?.content?.trim();
-    if (supabaseUrl && supabaseKey) {
+    if (supabaseUrl && supabaseKey && accessToken) {
       try {
         const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
         const response = await fetch(
@@ -904,7 +910,7 @@ function App() {
           {
             headers: {
               apikey: supabaseKey,
-              Authorization: `Bearer ${supabaseKey}`,
+              Authorization: `Bearer ${accessToken}`,
             },
           },
         );
@@ -914,12 +920,60 @@ function App() {
             setAnalyticsEvents(remoteEvents);
             localStorage.setItem("analytics-events", JSON.stringify(remoteEvents));
           }
+        } else if (response.status === 401) {
+          sessionStorage.removeItem("analytics-access-token");
+          setAnalyticsAccessToken("");
+          setAnalyticsLoginError("Your analytics session has expired. Sign in again.");
         }
       } catch {
-        setAnalyticsEvents(analyticsEventsValue());
+        setAnalyticsLoginError("Could not connect to Supabase.");
       }
     }
     setAnalyticsLoading(false);
+  };
+
+  const signInAnalytics = async (event) => {
+    event.preventDefault();
+    setAnalyticsLoading(true);
+    setAnalyticsLoginError("");
+    const supabaseUrl = document.querySelector('meta[name="supabase-url"]')?.content?.trim();
+    const supabaseKey = document.querySelector('meta[name="supabase-anon-key"]')?.content?.trim();
+    try {
+      const response = await fetch(
+        `${supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=password`,
+        {
+          method: "POST",
+          headers: {
+            apikey: supabaseKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            email: analyticsEmail.trim(),
+            password: analyticsPassword,
+          }),
+        },
+      );
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error_description || data.msg || "Invalid email or password.");
+      }
+      sessionStorage.setItem("analytics-access-token", data.access_token);
+      setAnalyticsAccessToken(data.access_token);
+      setAnalyticsPassword("");
+      setAnalyticsLoginError("");
+      loadSupabaseAnalytics(data.access_token);
+    } catch (error) {
+      setAnalyticsLoginError(error.message);
+    } finally {
+      setAnalyticsLoading(false);
+    }
+  };
+
+  const signOutAnalytics = () => {
+    sessionStorage.removeItem("analytics-access-token");
+    setAnalyticsAccessToken("");
+    setAnalyticsPassword("");
+    setAnalyticsLoginError("");
   };
 
   const openAnalytics = () => {
@@ -928,7 +982,7 @@ function App() {
       return;
     }
     setShowAnalytics(true);
-    loadSupabaseAnalytics();
+    if (analyticsAccessToken) loadSupabaseAnalytics();
   };
 
   return (
@@ -951,14 +1005,38 @@ function App() {
       {showAnalytics ? (
         <section className="analytics-section">
           <div className="eyebrow"><span className="status-dot"></span> WEBSITE ANALYTICS</div>
+          {!analyticsAccessToken ? (
+            <div className="analytics-login-card">
+              <h1>Private analytics</h1>
+              <p>Sign in with your Supabase account to view website activity.</p>
+              <form onSubmit={signInAnalytics}>
+                <label className="analytics-login-field">
+                  Email
+                  <input type="email" value={analyticsEmail} onChange={(event) => setAnalyticsEmail(event.target.value)} autoComplete="email" required />
+                </label>
+                <label className="analytics-login-field">
+                  Password
+                  <input type="password" value={analyticsPassword} onChange={(event) => setAnalyticsPassword(event.target.value)} autoComplete="current-password" required />
+                </label>
+                {analyticsLoginError && <div className="error-banner">{analyticsLoginError}</div>}
+                <button className="download-button analytics-login-button" type="submit" disabled={analyticsLoading}>
+                  {analyticsLoading ? "Signing in…" : "Sign in"}
+                </button>
+              </form>
+            </div>
+          ) : (
+          <>
           <div className="analytics-heading">
             <div>
               <h1>Usage overview</h1>
               <p>Activity from the last 30 days</p>
             </div>
-            <button className="secondary-button" type="button" onClick={loadSupabaseAnalytics} disabled={analyticsLoading}>
-              {analyticsLoading ? "Refreshing…" : "Refresh"}
-            </button>
+            <div className="analytics-heading-actions">
+              <button className="secondary-button" type="button" onClick={loadSupabaseAnalytics} disabled={analyticsLoading}>
+                {analyticsLoading ? "Refreshing…" : "Refresh"}
+              </button>
+              <button className="secondary-button" type="button" onClick={signOutAnalytics}>Sign out</button>
+            </div>
           </div>
           <div className="analytics-cards">
             <div className="analytics-card"><span>PAGE VISITS</span><strong>{pageViews.length}</strong><small>{uniqueVisitors} unique visitors</small></div>
@@ -1007,6 +1085,8 @@ function App() {
             Shared analytics are connected to Supabase. Recent activity is
             cached in this browser when Supabase is unavailable.
           </p>
+          </>
+          )}
         </section>
       ) : (
       <>
