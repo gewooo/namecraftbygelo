@@ -78,7 +78,7 @@ function parseAccessList(text) {
 
 function dashboardRecordsValue() {
   try {
-    const records = JSON.parse(localStorage.getItem("namecraft-dashboard-records") || "[]");
+    const records = JSON.parse(localStorage.getItem("ims-ncr-dashboard-records") || "[]");
     return Array.isArray(records) ? records : [];
   } catch {
     return [];
@@ -556,7 +556,7 @@ function App() {
   const [showDashboard, setShowDashboard] = useState(false);
   const [showDashboardLogin, setShowDashboardLogin] = useState(false);
   const [dashboardAuthenticated, setDashboardAuthenticated] = useState(
-    () => sessionStorage.getItem("namecraft-dashboard-session") === "active",
+    () => sessionStorage.getItem("ims-ncr-dashboard-session") === "active",
   );
   const [dashboardUsername, setDashboardUsername] = useState("");
   const [dashboardPassword, setDashboardPassword] = useState("");
@@ -565,11 +565,11 @@ function App() {
   const [accessListLoading, setAccessListLoading] = useState(false);
   const [dashboardRecords, setDashboardRecords] = useState(dashboardRecordsValue);
   const [darkMode, setDarkMode] = useState(
-    () => localStorage.getItem("namecraft-dark-mode") === "true",
+    () => localStorage.getItem("ims-ncr-dark-mode") === "true",
   );
 
   useEffect(() => {
-    localStorage.setItem("namecraft-dark-mode", String(darkMode));
+    localStorage.setItem("ims-ncr-dark-mode", String(darkMode));
     document.body.classList.toggle("dark-page", darkMode);
     return () => document.body.classList.remove("dark-page");
   }, [darkMode]);
@@ -818,7 +818,7 @@ function App() {
       ...dashboardRecords.filter((item) => item.id !== record.id),
       record,
     ];
-    localStorage.setItem("namecraft-dashboard-records", JSON.stringify(nextRecords));
+    localStorage.setItem("ims-ncr-dashboard-records", JSON.stringify(nextRecords));
     setDashboardRecords(nextRecords);
     downloadWorkbook(result.rows, fileName, companyDeployment, agents);
   };
@@ -853,12 +853,12 @@ function App() {
     setShowDashboardLogin(false);
     setShowDashboard(true);
     setDashboardAuthenticated(true);
-    sessionStorage.setItem("namecraft-dashboard-session", "active");
+    sessionStorage.setItem("ims-ncr-dashboard-session", "active");
     setDashboardPassword("");
     setDashboardLoginError("");
   };
   const logoutDashboard = () => {
-    sessionStorage.removeItem("namecraft-dashboard-session");
+    sessionStorage.removeItem("ims-ncr-dashboard-session");
     setDashboardAuthenticated(false);
     setShowDashboard(false);
     setShowDashboardLogin(false);
@@ -906,8 +906,8 @@ function App() {
     <main className={`app-shell${darkMode ? " dark-mode" : ""}`}>
       <nav className="topbar">
         <div className="brand">
-          <span className="brand-mark">N</span>
-          <span>namecraft</span>
+          <span className="brand-mark">IMS</span>
+          <span>NCR</span>
         </div>
         <div className="topbar-actions">
           <button
@@ -978,8 +978,8 @@ function App() {
           <em>right</em>, every time.
         </h1>
         <p>
-          Drop in your Excel list. Namecraft separates, cleans, and formats
-          every name into a consistent, download-ready file.
+          Drop in your Excel list. Separate, clean, and format every name
+          into a consistent, download-ready file.
         </p>
         {!result && (
           <div
@@ -1028,7 +1028,7 @@ function App() {
             <div className="training-copy">
               <h2>Reference dataset loaded.</h2>
               <p>
-                Namecraft checks dataset.json first for known Payor Name
+                The formatter checks dataset.json first for known Payor Name
                 patterns, then uses the parser for names not found in the
                 dataset.
               </p>
@@ -1358,7 +1358,6 @@ function App() {
       </>
       )}
       <footer>
-        <span>NAMECRAFT</span>
         <span className="privacy-note">
           Local processing · Your file stays in your browser ·{" "}
           <b className="creator-watermark">Built by Gelo Andrei Nerona</b>{" "}

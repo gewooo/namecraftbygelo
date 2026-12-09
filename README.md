@@ -1,4 +1,4 @@
-# Namecraft
+# IMS NCR Name Formatter
 
 A browser-only React app for turning Excel name lists into the 19-column IMS Main Encoding template.
 
