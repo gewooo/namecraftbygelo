@@ -905,10 +905,6 @@ function App() {
   return (
     <main className={`app-shell${darkMode ? " dark-mode" : ""}`}>
       <nav className="topbar">
-        <div className="brand">
-          <span className="brand-mark">IMS</span>
-          <span>NCR</span>
-        </div>
         <div className="topbar-actions">
           <button
             className="theme-toggle"
