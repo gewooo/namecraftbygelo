@@ -1,22 +1,22 @@
-# IMS NCR Name Formatter
+# Excel Name Formatter
 
 A browser-only React app for turning Excel name lists into the 19-column IMS Main Encoding template.
 
 
 Use `See dashboard` to review locally saved company payment totals and agent company counts for the current month. A record is saved when the formatted workbook is downloaded.
 
-The dashboard requires a local username/password login loaded from `Files/IMS NCR Access List.txt`. Add one account per line using `username|password|display name`. The formatter remains available without signing in. A successful dashboard session persists through page refreshes using browser session storage, ends when the user logs out, and is cleared when the browser tab/session closes. This is a browser-side convenience gate, not server-side security; the file contents are readable by anyone who can access the deployed app.
+The dashboard requires a local username/password login loaded from `Files/Access List.txt`. Add one account per line using `username|password|display name`. The formatter remains available without signing in. A successful dashboard session persists through page refreshes using browser session storage, ends when the user logs out, and is cleared when the browser tab/session closes. This is a browser-side convenience gate, not server-side security; the file contents are readable by anyone who can access the deployed app.
 
 ## Optional Supabase hierarchy
 
 The planned Supabase structure is:
 
-1. `organizations` — IMS NCR organizational scope.
+1. `organizations` — Organizational scope.
 2. `profiles` — one row per user, linked to an organization, with a unique username.
 3. `agents` — one row per agent, linked to an organization.
 4. `companies` — one row per company/deployment, linked to an organization.
 5. `payments` — one monthly payment record per company, linked to an agent and company.
-The dashboard metrics map to `payments.amount`, `payments.paid_at`, `companies.name`, and the number of distinct `companies` grouped by `agents`. Keep member counts and premium totals directly on `payments`; no separate member-detail table is needed. Add Row Level Security so only authorized IMS NCR users can read or write these tables.
+The dashboard metrics map to `payments.amount`, `payments.paid_at`, `companies.name`, and the number of distinct `companies` grouped by `agents`. Keep member counts and premium totals directly on `payments`; no separate member-detail table is needed. Add Row Level Security so only authorized users can read or write these tables.
 
 Add username support:
 

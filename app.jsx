@@ -78,7 +78,7 @@ function parseAccessList(text) {
 
 function dashboardRecordsValue() {
   try {
-    const records = JSON.parse(localStorage.getItem("ims-ncr-dashboard-records") || "[]");
+    const records = JSON.parse(localStorage.getItem("dashboard-records") || "[]");
     return Array.isArray(records) ? records : [];
   } catch {
     return [];
@@ -556,7 +556,7 @@ function App() {
   const [showDashboard, setShowDashboard] = useState(false);
   const [showDashboardLogin, setShowDashboardLogin] = useState(false);
   const [dashboardAuthenticated, setDashboardAuthenticated] = useState(
-    () => sessionStorage.getItem("ims-ncr-dashboard-session") === "active",
+    () => sessionStorage.getItem("dashboard-session") === "active",
   );
   const [dashboardUsername, setDashboardUsername] = useState("");
   const [dashboardPassword, setDashboardPassword] = useState("");
@@ -565,11 +565,11 @@ function App() {
   const [accessListLoading, setAccessListLoading] = useState(false);
   const [dashboardRecords, setDashboardRecords] = useState(dashboardRecordsValue);
   const [darkMode, setDarkMode] = useState(
-    () => localStorage.getItem("ims-ncr-dark-mode") === "true",
+    () => localStorage.getItem("dark-mode") === "true",
   );
 
   useEffect(() => {
-    localStorage.setItem("ims-ncr-dark-mode", String(darkMode));
+    localStorage.setItem("dark-mode", String(darkMode));
     document.body.classList.toggle("dark-page", darkMode);
     return () => document.body.classList.remove("dark-page");
   }, [darkMode]);
@@ -818,7 +818,7 @@ function App() {
       ...dashboardRecords.filter((item) => item.id !== record.id),
       record,
     ];
-    localStorage.setItem("ims-ncr-dashboard-records", JSON.stringify(nextRecords));
+    localStorage.setItem("dashboard-records", JSON.stringify(nextRecords));
     setDashboardRecords(nextRecords);
     downloadWorkbook(result.rows, fileName, companyDeployment, agents);
   };
@@ -830,7 +830,7 @@ function App() {
     setShowDashboardLogin(true);
     setDashboardLoginError("");
     setAccessListLoading(true);
-    fetch("./Files/IMS NCR Access List.txt")
+    fetch("./Files/Access List.txt")
       .then((response) => {
         if (!response.ok) throw new Error(`Access list request failed (${response.status}).`);
         return response.text();
@@ -853,12 +853,12 @@ function App() {
     setShowDashboardLogin(false);
     setShowDashboard(true);
     setDashboardAuthenticated(true);
-    sessionStorage.setItem("ims-ncr-dashboard-session", "active");
+    sessionStorage.setItem("dashboard-session", "active");
     setDashboardPassword("");
     setDashboardLoginError("");
   };
   const logoutDashboard = () => {
-    sessionStorage.removeItem("ims-ncr-dashboard-session");
+    sessionStorage.removeItem("dashboard-session");
     setDashboardAuthenticated(false);
     setShowDashboard(false);
     setShowDashboardLogin(false);
@@ -922,9 +922,9 @@ function App() {
       {showDashboardLogin && !showDashboard && (
         <section className="dashboard-login-section">
           <div className="dashboard-login-card">
-            <div className="eyebrow"><span className="status-dot"></span> IMS NCR DASHBOARD</div>
+            <div className="eyebrow"><span className="status-dot"></span> DASHBOARD</div>
             <h2>Sign in to view the dashboard</h2>
-            <p>Use the username and password provided for IMS NCR dashboard access.</p>
+            <p>Use the username and password provided for dashboard access.</p>
             <form onSubmit={submitDashboardLogin}>
               <label className="login-field">Username<input value={dashboardUsername} onChange={(event) => setDashboardUsername(event.target.value)} autoComplete="username" required /></label>
               <label className="login-field">Password<input type="password" value={dashboardPassword} onChange={(event) => setDashboardPassword(event.target.value)} autoComplete="current-password" required /></label>
@@ -938,7 +938,7 @@ function App() {
 
       {showDashboard ? (
         <section className="dashboard-section">
-          <div className="eyebrow"><span className="status-dot"></span> IMS NCR DASHBOARD</div>
+          <div className="eyebrow"><span className="status-dot"></span> DASHBOARD</div>
           <h1>Payment overview</h1>
           <p className="dashboard-subtitle">Saved locally from formatted downloads · {currentMonth}</p>
           <button className="secondary-button dashboard-logout-button" type="button" onClick={logoutDashboard}>LOG OUT</button>
