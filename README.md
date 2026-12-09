@@ -3,43 +3,13 @@
 A browser-only React app for turning Excel name lists into the 19-column IMS Main Encoding template.
 
 
-Use `See dashboard` to review locally saved company payment totals and agent company counts for the current month. A record is saved when the formatted workbook is downloaded.
+Use `See analytics` to review website visits, uploads, downloads, formatted row counts, and seven-day activity. The analytics panel uses browser storage by default and does not collect names or workbook contents.
 
-The dashboard requires a local username/password login loaded from `Files/Access List.txt`. Add one account per line using `username|password|display name`. The formatter remains available without signing in. A successful dashboard session persists through page refreshes using browser session storage, ends when the user logs out, and is cleared when the browser tab/session closes. This is a browser-side convenience gate, not server-side security; the file contents are readable by anyone who can access the deployed app.
+## Supabase analytics
 
-## Optional Supabase hierarchy
+Run `supabase-analytics.sql` in the Supabase SQL Editor. Then add your project URL and public anonymous key to the `supabase-url` and `supabase-anon-key` meta tags in `index.html`.
 
-The planned Supabase structure is:
-
-1. `organizations` — Organizational scope.
-2. `profiles` — one row per user, linked to an organization, with a unique username.
-3. `agents` — one row per agent, linked to an organization.
-4. `companies` — one row per company/deployment, linked to an organization.
-5. `payments` — one monthly payment record per company, linked to an agent and company.
-The dashboard metrics map to `payments.amount`, `payments.paid_at`, `companies.name`, and the number of distinct `companies` grouped by `agents`. Keep member counts and premium totals directly on `payments`; no separate member-detail table is needed. Add Row Level Security so only authorized users can read or write these tables.
-
-Add username support:
-
-```sql
-alter table profiles add column username text;
-create unique index profiles_username_lower_idx
-on profiles (lower(username));
-```
-
-If Supabase is connected later, admins can create users with an email and password, then connect each Auth user to a profile:
-
-```sql
-insert into profiles (id, organization_id, username, full_name, role)
-values (
-  'AUTH_USER_UUID',
-  'IMS_NCR_ORGANIZATION_UUID',
-  'juan.delacruz',
-  'Juan Dela Cruz',
-  'encoder'
-);
-```
-
-The current app does not require this optional Supabase setup.
+The migration creates `public.analytics_events` with `event_type`, `visitor_id`, `session_id`, `page_path`, `metadata`, and `event_at`. It enables anonymous inserts and reads for this table and adds indexes for reporting.
 
 ## Run it
 

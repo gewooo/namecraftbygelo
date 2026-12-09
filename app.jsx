@@ -64,38 +64,74 @@ function dateInputValue(value) {
   return birthDateValue(value);
 }
 
-function parseAccessList(text) {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("#"))
-    .map((line) => {
-      const [username, password, displayName] = line.split("|").map(clean);
-      return { username, password, displayName: displayName || username };
-    })
-    .filter((entry) => entry.username && entry.password);
-}
-
-function dashboardRecordsValue() {
+function analyticsEventsValue() {
   try {
-    const records = JSON.parse(localStorage.getItem("dashboard-records") || "[]");
-    return Array.isArray(records) ? records : [];
+    const events = JSON.parse(localStorage.getItem("analytics-events") || "[]");
+    return Array.isArray(events) ? events : [];
   } catch {
     return [];
   }
 }
 
-function dashboardAmount(rows) {
-  return rows.reduce((total, row) => {
-    const premium = membershipFeeValue(
-      row.raw?.Premium ?? row.raw?.["Membership Fee"] ?? row.membershipFee,
-    );
-    return total + (typeof premium === "number" ? premium : 0);
-  }, 0);
+function analyticsIds() {
+  let visitorId = localStorage.getItem("analytics-visitor-id");
+  if (!visitorId) {
+    visitorId = crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem("analytics-visitor-id", visitorId);
+  }
+  let sessionId = sessionStorage.getItem("analytics-session-id");
+  if (!sessionId) {
+    sessionId = crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    sessionStorage.setItem("analytics-session-id", sessionId);
+  }
+  return { visitorId, sessionId };
 }
 
-function dashboardMonth(date = new Date()) {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+async function recordAnalyticsEvent(eventType, metadata = {}) {
+  const { visitorId, sessionId } = analyticsIds();
+  const event = {
+    id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
+    event_type: eventType,
+    visitor_id: visitorId,
+    session_id: sessionId,
+    page_path: window.location.pathname,
+    metadata,
+    event_at: new Date().toISOString(),
+  };
+  const events = analyticsEventsValue();
+  const nextEvents = [event, ...events].slice(0, 1000);
+  localStorage.setItem("analytics-events", JSON.stringify(nextEvents));
+
+  const supabaseUrl = document.querySelector('meta[name="supabase-url"]')?.content?.trim();
+  const supabaseKey = document.querySelector('meta[name="supabase-anon-key"]')?.content?.trim();
+  if (supabaseUrl && supabaseKey) {
+    try {
+      await fetch(`${supabaseUrl.replace(/\/$/, "")}/rest/v1/analytics_events`, {
+        method: "POST",
+        headers: {
+          apikey: supabaseKey,
+          Authorization: `Bearer ${supabaseKey}`,
+          "Content-Type": "application/json",
+          Prefer: "return=minimal",
+        },
+        body: JSON.stringify({
+          event_type: event.event_type,
+          visitor_id: event.visitor_id,
+          session_id: event.session_id,
+          page_path: event.page_path,
+          metadata: event.metadata,
+          event_at: event.event_at,
+        }),
+      });
+    } catch {
+      // Local analytics remain available if Supabase is temporarily unreachable.
+    }
+  }
+  return event;
 }
 
 function birthDateValue(value) {
@@ -146,6 +182,74 @@ function preserveNameTokens(source, parts) {
 }
 
 function formatNameParts(last, first, middle, suffix) {
+  const now = Date.now();
+  const recentEvents = analyticsEvents.filter(
+    (event) => now - new Date(event.event_at).getTime() <= 30 * 24 * 60 * 60 * 1000,
+  );
+  const pageViews = recentEvents.filter((event) => event.event_type === "page_view");
+  const uploads = recentEvents.filter((event) => event.event_type === "file_upload");
+  const downloads = recentEvents.filter((event) => event.event_type === "workbook_download");
+  const formattedRows = downloads.reduce(
+    (total, event) => total + (Number(event.metadata?.row_count) || 0),
+    0,
+  );
+  const uniqueVisitors = new Set(recentEvents.map((event) => event.visitor_id).filter(Boolean)).size;
+  const activity = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - (6 - index));
+    const next = new Date(date);
+    next.setDate(next.getDate() + 1);
+    const count = recentEvents.filter((event) => {
+      const eventDate = new Date(event.event_at);
+      return eventDate >= date && eventDate < next;
+    }).length;
+    return {
+      label: date.toLocaleDateString(undefined, { weekday: "short" }),
+      count,
+    };
+  });
+  const maxActivity = Math.max(1, ...activity.map((day) => day.count));
+
+  const loadSupabaseAnalytics = async () => {
+    setAnalyticsLoading(true);
+    const supabaseUrl = document.querySelector('meta[name="supabase-url"]')?.content?.trim();
+    const supabaseKey = document.querySelector('meta[name="supabase-anon-key"]')?.content?.trim();
+    if (supabaseUrl && supabaseKey) {
+      try {
+        const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+        const response = await fetch(
+          `${supabaseUrl.replace(/\/$/, "")}/rest/v1/analytics_events?event_at=gte.${cutoff}&select=*&order=event_at.desc&limit=1000`,
+          {
+            headers: {
+              apikey: supabaseKey,
+              Authorization: `Bearer ${supabaseKey}`,
+            },
+          },
+        );
+        if (response.ok) {
+          const remoteEvents = await response.json();
+          if (Array.isArray(remoteEvents)) {
+            setAnalyticsEvents(remoteEvents);
+            localStorage.setItem("analytics-events", JSON.stringify(remoteEvents));
+          }
+        }
+      } catch {
+        setAnalyticsEvents(analyticsEventsValue());
+      }
+    }
+    setAnalyticsLoading(false);
+  };
+
+  const openAnalytics = () => {
+    if (showAnalytics) {
+      setShowAnalytics(false);
+      return;
+    }
+    setShowAnalytics(true);
+    loadSupabaseAnalytics();
+  };
+
   return (
     [last, first].filter(Boolean).join(", ") +
     (middle ? ` ${middle}` : "") +
@@ -553,17 +657,9 @@ function App() {
   const [agentOptions, setAgentOptions] = useState([]);
   const [trainingData, setTrainingData] = useState([]);
   const [trainingStatus, setTrainingStatus] = useState("Loading dataset…");
-  const [showDashboard, setShowDashboard] = useState(false);
-  const [showDashboardLogin, setShowDashboardLogin] = useState(false);
-  const [dashboardAuthenticated, setDashboardAuthenticated] = useState(
-    () => sessionStorage.getItem("dashboard-session") === "active",
-  );
-  const [dashboardUsername, setDashboardUsername] = useState("");
-  const [dashboardPassword, setDashboardPassword] = useState("");
-  const [dashboardLoginError, setDashboardLoginError] = useState("");
-  const [accessList, setAccessList] = useState([]);
-  const [accessListLoading, setAccessListLoading] = useState(false);
-  const [dashboardRecords, setDashboardRecords] = useState(dashboardRecordsValue);
+  const [showAnalytics, setShowAnalytics] = useState(false);
+  const [analyticsEvents, setAnalyticsEvents] = useState(analyticsEventsValue);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
   const [darkMode, setDarkMode] = useState(
     () => localStorage.getItem("dark-mode") === "true",
   );
@@ -573,6 +669,12 @@ function App() {
     document.body.classList.toggle("dark-page", darkMode);
     return () => document.body.classList.remove("dark-page");
   }, [darkMode]);
+
+  useEffect(() => {
+    recordAnalyticsEvent("page_view").then((event) => {
+      setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+    });
+  }, []);
 
   useEffect(() => {
     fetch("./dataset.json")
@@ -627,6 +729,12 @@ function App() {
       setError("Please upload an Excel workbook (.xlsx or .xls) or CSV file.");
       return;
     }
+    recordAnalyticsEvent("file_upload", {
+      file_type: file.name.split(".").pop()?.toLowerCase() || "",
+      file_size_kb: Math.round(file.size / 1024),
+    }).then((event) => {
+      setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+    });
     setFileName(file.name);
     setPage(1);
     setSelectedRows([]);
@@ -801,106 +909,25 @@ function App() {
   const downloadSelected = () => {
     const selected =
       result?.rows.filter((row) => selectedRows.includes(row.id)) || [];
-    if (selected.length)
+    if (selected.length) {
+      recordAnalyticsEvent("workbook_download", {
+        row_count: selected.length,
+        download_type: "selected",
+      }).then((event) => {
+        setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+      });
       downloadWorkbook(selected, fileName, companyDeployment, agents);
+    }
   };
   const downloadFormatted = () => {
-    const company = clean(companyDeployment) || "Unnamed company";
-    const record = {
-      id: `${company.toUpperCase()}-${dashboardMonth()}-${agents.map((value) => clean(value).toUpperCase()).join(",")}`,
-      company,
-      agents: agents.map((value) => clean(value).toUpperCase()).filter(Boolean),
-      amount: dashboardAmount(result.rows),
-      memberCount: result.rows.length,
-      recordedAt: new Date().toISOString(),
-    };
-    const nextRecords = [
-      ...dashboardRecords.filter((item) => item.id !== record.id),
-      record,
-    ];
-    localStorage.setItem("dashboard-records", JSON.stringify(nextRecords));
-    setDashboardRecords(nextRecords);
+    recordAnalyticsEvent("workbook_download", {
+      row_count: result.rows.length,
+      download_type: "formatted",
+    }).then((event) => {
+      setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+    });
     downloadWorkbook(result.rows, fileName, companyDeployment, agents);
   };
-  const openDashboard = () => {
-    if (dashboardAuthenticated) {
-      setShowDashboard(true);
-      return;
-    }
-    setShowDashboardLogin(true);
-    setDashboardLoginError("");
-    setAccessListLoading(true);
-    fetch("./Files/Access List.txt")
-      .then((response) => {
-        if (!response.ok) throw new Error(`Access list request failed (${response.status}).`);
-        return response.text();
-      })
-      .then((text) => setAccessList(parseAccessList(text)))
-      .catch((error) => setDashboardLoginError(`Could not load the access list: ${error.message}`))
-      .finally(() => setAccessListLoading(false));
-  };
-  const submitDashboardLogin = (event) => {
-    event.preventDefault();
-    const account = accessList.find(
-      (entry) =>
-        entry.username.toLowerCase() === dashboardUsername.trim().toLowerCase() &&
-        entry.password === dashboardPassword,
-    );
-    if (!account) {
-      setDashboardLoginError("Invalid username or password.");
-      return;
-    }
-    setShowDashboardLogin(false);
-    setShowDashboard(true);
-    setDashboardAuthenticated(true);
-    sessionStorage.setItem("dashboard-session", "active");
-    setDashboardPassword("");
-    setDashboardLoginError("");
-  };
-  const logoutDashboard = () => {
-    sessionStorage.removeItem("dashboard-session");
-    setDashboardAuthenticated(false);
-    setShowDashboard(false);
-    setShowDashboardLogin(false);
-    setDashboardUsername("");
-    setDashboardPassword("");
-  };
-  const currentMonth = dashboardMonth();
-  const monthRecords = dashboardRecords.filter(
-    (record) => dashboardMonth(new Date(record.recordedAt)) === currentMonth,
-  );
-  const paidCompanies = [...new Map(
-    monthRecords.map((record) => [
-      record.company.toUpperCase(),
-      {
-        company: record.company,
-        amount: monthRecords
-          .filter((item) => item.company.toUpperCase() === record.company.toUpperCase())
-          .reduce((total, item) => total + item.amount, 0),
-        memberCount: monthRecords
-          .filter((item) => item.company.toUpperCase() === record.company.toUpperCase())
-          .reduce((total, item) => total + item.memberCount, 0),
-      },
-    ]),
-  ).values()];
-  const agentCompanies = [...new Map(
-    monthRecords
-      .flatMap((record) => (record.agents || [record.agent || "Unassigned"]).map((agentName) => ({
-        agent: agentName || "Unassigned",
-        company: record.company,
-      })))
-      .map((entry) => [
-        entry.agent,
-        {
-          agent: entry.agent,
-          companies: new Set(
-            monthRecords
-              .filter((item) => (item.agents || [item.agent || "Unassigned"]).includes(entry.agent))
-              .map((item) => item.company.toUpperCase()),
-          ).size,
-        },
-      ]),
-  ).values()];
 
   return (
     <main className={`app-shell${darkMode ? " dark-mode" : ""}`}>
@@ -913,51 +940,70 @@ function App() {
           >
             {darkMode ? "☀ LIGHT" : "☾ DARK"}
           </button>
-          <button className="theme-toggle" type="button" onClick={() => showDashboard ? setShowDashboard(false) : openDashboard()}>
-            {showDashboard ? "FORMATTER" : "SEE DASHBOARD"}
+          <button className="theme-toggle" type="button" onClick={openAnalytics}>
+            {showAnalytics ? "FORMATTER" : "SEE ANALYTICS"}
           </button>
         </div>
       </nav>
 
-      {showDashboardLogin && !showDashboard && (
-        <section className="dashboard-login-section">
-          <div className="dashboard-login-card">
-            <div className="eyebrow"><span className="status-dot"></span> DASHBOARD</div>
-            <h2>Sign in to view the dashboard</h2>
-            <p>Use the username and password provided for dashboard access.</p>
-            <form onSubmit={submitDashboardLogin}>
-              <label className="login-field">Username<input value={dashboardUsername} onChange={(event) => setDashboardUsername(event.target.value)} autoComplete="username" required /></label>
-              <label className="login-field">Password<input type="password" value={dashboardPassword} onChange={(event) => setDashboardPassword(event.target.value)} autoComplete="current-password" required /></label>
-              {dashboardLoginError && <div className="error-banner">{dashboardLoginError}</div>}
-              <button className="download-button login-button" type="submit" disabled={accessListLoading}>{accessListLoading ? "Loading…" : "Sign in"}</button>
-              <button className="secondary-button login-cancel-button" type="button" onClick={() => setShowDashboardLogin(false)}>Cancel</button>
-            </form>
-          </div>
-        </section>
-      )}
-
-      {showDashboard ? (
-        <section className="dashboard-section">
-          <div className="eyebrow"><span className="status-dot"></span> DASHBOARD</div>
-          <h1>Payment overview</h1>
-          <p className="dashboard-subtitle">Saved locally from formatted downloads · {currentMonth}</p>
-          <button className="secondary-button dashboard-logout-button" type="button" onClick={logoutDashboard}>LOG OUT</button>
-          <div className="dashboard-cards">
-            <div className="dashboard-card"><span>COMPANIES PAID THIS MONTH</span><strong>{paidCompanies.length}</strong></div>
-            <div className="dashboard-card"><span>TOTAL PREMIUM THIS MONTH</span><strong>₱{monthRecords.reduce((total, record) => total + record.amount, 0).toLocaleString()}</strong></div>
-            <div className="dashboard-card"><span>AGENTS</span><strong>{agentCompanies.length}</strong></div>
-          </div>
-          <div className="dashboard-grid">
-            <div className="dashboard-panel">
-              <h2>Companies paid this month</h2>
-              {paidCompanies.length ? <table className="dashboard-table"><thead><tr><th>Company</th><th>Premium</th><th>Members</th></tr></thead><tbody>{paidCompanies.map((record) => <tr key={record.company}><td>{record.company}</td><td>₱{record.amount.toLocaleString()}</td><td>{record.memberCount}</td></tr>)}</tbody></table> : <p className="dashboard-empty">No downloaded payment records yet.</p>}
+      {showAnalytics ? (
+        <section className="analytics-section">
+          <div className="eyebrow"><span className="status-dot"></span> WEBSITE ANALYTICS</div>
+          <div className="analytics-heading">
+            <div>
+              <h1>Usage overview</h1>
+              <p>Activity from the last 30 days</p>
             </div>
-            <div className="dashboard-panel">
-              <h2>Agent company count</h2>
-              {agentCompanies.length ? <table className="dashboard-table"><thead><tr><th>Agent</th><th>Companies</th></tr></thead><tbody>{agentCompanies.map((record) => <tr key={record.agent}><td>{record.agent}</td><td>{record.companies}</td></tr>)}</tbody></table> : <p className="dashboard-empty">Agent records will appear after downloading.</p>}
+            <button className="secondary-button" type="button" onClick={loadSupabaseAnalytics} disabled={analyticsLoading}>
+              {analyticsLoading ? "Refreshing…" : "Refresh"}
+            </button>
+          </div>
+          <div className="analytics-cards">
+            <div className="analytics-card"><span>PAGE VISITS</span><strong>{pageViews.length}</strong><small>{uniqueVisitors} unique visitors</small></div>
+            <div className="analytics-card"><span>FILES UPLOADED</span><strong>{uploads.length}</strong><small>workbooks processed</small></div>
+            <div className="analytics-card"><span>DOWNLOADS</span><strong>{downloads.length}</strong><small>formatted exports</small></div>
+            <div className="analytics-card"><span>ROWS FORMATTED</span><strong>{formattedRows.toLocaleString()}</strong><small>across downloads</small></div>
+          </div>
+          <div className="analytics-grid">
+            <div className="analytics-panel">
+              <h2>Activity this week</h2>
+              <div className="activity-chart">
+                {activity.map((day) => (
+                  <div className="activity-bar-column" key={day.label}>
+                    <strong>{day.count}</strong>
+                    <div className="activity-bar-track">
+                      <span style={{ height: `${Math.max(day.count ? 12 : 3, (day.count / maxActivity) * 100)}%` }}></span>
+                    </div>
+                    <small>{day.label}</small>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="analytics-panel">
+              <h2>Recent activity</h2>
+              {recentEvents.length ? (
+                <div className="analytics-table-wrap">
+                  <table className="analytics-table">
+                    <thead><tr><th>Event</th><th>Details</th><th>When</th></tr></thead>
+                    <tbody>
+                      {recentEvents.slice(0, 12).map((event) => (
+                        <tr key={event.id || `${event.event_type}-${event.event_at}`}>
+                          <td>{event.event_type.replaceAll("_", " ")}</td>
+                          <td>{event.metadata?.row_count ? `${event.metadata.row_count} rows` : event.metadata?.file_type ? `${event.metadata.file_type.toUpperCase()} file` : "—"}</td>
+                          <td>{new Date(event.event_at).toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="analytics-empty">No usage activity yet.</p>
+              )}
             </div>
           </div>
-          <p className="dashboard-note">Dashboard records are currently stored in this browser. Supabase can replace this local storage layer later.</p>
+          <p className="analytics-note">
+            Local activity is stored in this browser. Connect Supabase in the page configuration to keep and view shared analytics.
+          </p>
         </section>
       ) : (
       <>
