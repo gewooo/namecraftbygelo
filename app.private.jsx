@@ -92,6 +92,7 @@ function analyticsIds() {
 }
 
 async function recordAnalyticsEvent(eventType, metadata = {}) {
+  if (localStorage.getItem("namecraft-consent") !== "accepted") return null;
   const { visitorId, sessionId } = analyticsIds();
   const event = {
     id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`,
@@ -601,6 +602,10 @@ function App() {
   const [darkMode, setDarkMode] = useState(
     () => localStorage.getItem("dark-mode") === "true",
   );
+  const [consentChoice, setConsentChoice] = useState(
+    () => localStorage.getItem("namecraft-consent") || "",
+  );
+  const [showTerms, setShowTerms] = useState(false);
 
   useEffect(() => {
     localStorage.setItem("dark-mode", String(darkMode));
@@ -610,9 +615,11 @@ function App() {
 
   useEffect(() => {
     recordAnalyticsEvent("page_view").then((event) => {
-      setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+      if (event) {
+        setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+      }
     });
-  }, []);
+  }, [consentChoice]);
 
   useEffect(() => {
     fetch("./dataset.json")
@@ -671,7 +678,9 @@ function App() {
       file_type: file.name.split(".").pop()?.toLowerCase() || "",
       file_size_kb: Math.round(file.size / 1024),
     }).then((event) => {
-      setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+      if (event) {
+        setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+      }
     });
     setFileName(file.name);
     setPage(1);
@@ -852,7 +861,9 @@ function App() {
         row_count: selected.length,
         download_type: "selected",
       }).then((event) => {
-        setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+        if (event) {
+          setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+        }
       });
       downloadWorkbook(selected, fileName, companyDeployment, agents);
     }
@@ -862,7 +873,9 @@ function App() {
       row_count: result.rows.length,
       download_type: "formatted",
     }).then((event) => {
-      setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+      if (event) {
+        setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
+      }
     });
     downloadWorkbook(result.rows, fileName, companyDeployment, agents);
   };
@@ -987,6 +1000,54 @@ function App() {
 
   return (
     <main className={`app-shell${darkMode ? " dark-mode" : ""}`}>
+      {!consentChoice && (
+        <aside className="consent-banner" role="dialog" aria-label="Terms and consent">
+          <div className="consent-copy">
+            <strong>Privacy and terms</strong>
+            <p>
+              We use optional analytics to record page views and workbook activity.
+              Uploaded workbook contents stay in your browser and are not uploaded.
+              <button
+                className="consent-terms-button"
+                type="button"
+                onClick={() => setShowTerms((current) => !current)}
+              >
+                {showTerms ? "Hide details" : "View details"}
+              </button>
+            </p>
+            {showTerms && (
+              <p className="consent-details">
+                By accepting, limited usage events and metadata may be saved in this
+                browser and, when available, in Supabase. You may choose necessary
+                storage only to disable analytics.
+              </p>
+            )}
+          </div>
+          <div className="consent-actions">
+            <button
+              className="consent-secondary"
+              type="button"
+              onClick={() => {
+                localStorage.setItem("namecraft-consent", "necessary");
+                localStorage.removeItem("analytics-events");
+                setConsentChoice("necessary");
+              }}
+            >
+              Necessary only
+            </button>
+            <button
+              className="consent-primary"
+              type="button"
+              onClick={() => {
+                localStorage.setItem("namecraft-consent", "accepted");
+                setConsentChoice("accepted");
+              }}
+            >
+              Accept
+            </button>
+          </div>
+        </aside>
+      )}
       <nav className="topbar">
         <div className="topbar-actions">
           <button

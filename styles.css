@@ -24,6 +24,91 @@ body.dark-page {
   margin: 0 auto;
   padding: 0 52px;
 }
+.consent-banner {
+  position: fixed;
+  z-index: 1000;
+  left: 24px;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 18px 20px;
+  border: 1px solid #d6e2e8;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 14px 40px rgba(16, 42, 67, 0.18);
+}
+.consent-copy {
+  min-width: 0;
+  flex: 1;
+}
+.consent-copy strong {
+  color: var(--navy);
+  font-size: 14px;
+}
+.consent-copy p {
+  margin: 5px 0 0;
+  color: #6c7f92;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.consent-copy .consent-details {
+  margin-top: 8px;
+  color: #52697a;
+}
+.consent-terms-button {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #397b62;
+  font: 700 12px "DM Sans";
+  text-decoration: underline;
+  cursor: pointer;
+}
+.consent-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.consent-primary,
+.consent-secondary {
+  border-radius: 7px;
+  padding: 10px 14px;
+  font: 700 12px "DM Sans";
+  cursor: pointer;
+}
+.consent-primary {
+  border: 1px solid var(--navy);
+  background: var(--navy);
+  color: #fff;
+}
+.consent-secondary {
+  border: 1px solid #b9c9d2;
+  background: #fff;
+  color: var(--ink);
+}
+.dark-mode .consent-banner {
+  border-color: #3a5360;
+  background: #172832;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.35);
+}
+.dark-mode .consent-copy strong,
+.dark-mode .consent-copy p,
+.dark-mode .consent-copy .consent-details,
+.dark-mode .consent-secondary {
+  color: #b7cbd5;
+}
+.dark-mode .consent-secondary {
+  border-color: #58717e;
+  background: #172832;
+}
+.dark-mode .consent-primary {
+  border-color: #75d6ab;
+  background: #75d6ab;
+  color: #102a22;
+}
 .topbar {
   height: 82px;
   border-bottom: 1px solid var(--line);
@@ -700,6 +785,21 @@ footer span:first-child {
 @media (max-width: 700px) {
   .topbar-actions {
     gap: 8px;
+  }
+  .consent-banner {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .consent-actions {
+    width: 100%;
+  }
+  .consent-primary,
+  .consent-secondary {
+    flex: 1;
   }
 }
 .formatted-button {
