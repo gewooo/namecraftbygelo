@@ -487,7 +487,7 @@ function buildExportRecord(row, rowIndex, rowCount, companyDeployment, agents) {
     const column = findColumn(Object.keys(source), names);
     return column ? source[column] : "";
   };
-  return {
+  const record = {
     "Company / Deployment":
       clean(companyDeployment) ||
       value("Company / Deployment", "Company", "Deployment"),
@@ -519,6 +519,19 @@ function buildExportRecord(row, rowIndex, rowCount, companyDeployment, agents) {
         agents.length ? agents : [value("AGENT", "Agent")],
       ) || value("AGENT", "Agent"),
   };
+  const overrides = row.exportOverrides || {};
+  exportColumns.forEach(({ key }) => {
+    if (Object.prototype.hasOwnProperty.call(overrides, key)) {
+      const override = overrides[key];
+      record[key] =
+        key === "Birth Date"
+          ? birthDateValue(override)
+          : key === "Premium"
+            ? membershipFeeValue(override)
+            : override;
+    }
+  });
+  return record;
 }
 
 async function downloadWorkbook(
@@ -1077,6 +1090,26 @@ function App() {
                       field === "middle" ? value : row.middle,
                       field === "suffix" ? value : row.suffix,
                     ),
+                  }
+                : row,
+            ),
+          }
+        : current,
+    );
+  };
+  const updateExportCell = (id, column, value) => {
+    setResult((current) =>
+      current
+        ? {
+            ...current,
+            rows: current.rows.map((row) =>
+              row.id === id
+                ? {
+                    ...row,
+                    exportOverrides: {
+                      ...(row.exportOverrides || {}),
+                      [column]: value,
+                    },
                   }
                 : row,
             ),
@@ -1945,157 +1978,139 @@ function App() {
               </div>
             </div>
           )}
-          <div className="table-wrap">
-            <table className="spreadsheet-table">
-              <colgroup>
-                <col style={{ width: "38px" }} />
-                <col style={{ width: "48px" }} />
-                <col style={{ width: "180px" }} />
-                {exportColumns.map((column) => (
-                  <col key={column.key} style={{ width: `${column.width}px` }} />
-                ))}
-                <col style={{ width: "190px" }} />
-                <col style={{ width: "82px" }} />
-              </colgroup>
-              <thead>
-                <tr className="spreadsheet-column-letters">
-                  <th className="spreadsheet-select-column"></th>
-                  <th className="spreadsheet-row-number"></th>
-                  <th className="spreadsheet-source-column"></th>
-                  {exportColumns.map((column, index) => (
-                    <th key={column.key}>{String.fromCharCode(65 + index)}</th>
-                  ))}
-                  <th></th>
-                  <th></th>
-                </tr>
-                <tr className="spreadsheet-header-row">
-                  <th className="spreadsheet-select-column">
-                    <input
-                      type="checkbox"
-                      checked={
-                        pageRows.length > 0 &&
-                        pageRows.every((row) => selectedRows.includes(row.id))
-                      }
-                      onChange={togglePageSelection}
-                      aria-label="Select all rows on this page"
-                    />
-                  </th>
-                  <th className="spreadsheet-row-number">1</th>
-                  <th className="spreadsheet-source-column">SOURCE NAME</th>
+          <div className="worksheet-layout">
+            <div className="table-wrap">
+              <table className="spreadsheet-table">
+                <colgroup>
+                  <col style={{ width: "48px" }} />
                   {exportColumns.map((column) => (
-                    <th key={column.key} title={column.key}>
-                      {column.key}
-                    </th>
+                    <col key={column.key} style={{ width: `${column.width}px` }} />
                   ))}
-                  <th>FORMATTED NAME</th>
-                  <th>TOOLS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((row) => {
-                  const record = buildExportRecord(
-                    row,
-                    row.id - 1,
-                    result.rows.length,
-                    companyDeployment,
-                    agents,
-                  );
-                  return (
-                    <tr key={row.id}>
-                      <td className="spreadsheet-select-column">
-                        <input
-                          type="checkbox"
-                          checked={selectedRows.includes(row.id)}
-                          onChange={() => toggleRowSelection(row.id)}
-                          aria-label={`Select row ${row.id}`}
-                        />
-                      </td>
-                      <th className="spreadsheet-row-number" scope="row">
-                        {row.id + 1}
+                </colgroup>
+                <thead>
+                  <tr className="spreadsheet-column-letters">
+                    <th className="spreadsheet-row-number"></th>
+                    {exportColumns.map((column, index) => (
+                      <th key={column.key}>{String.fromCharCode(65 + index)}</th>
+                    ))}
+                  </tr>
+                  <tr className="spreadsheet-header-row">
+                    <th className="spreadsheet-row-number">1</th>
+                    {exportColumns.map((column) => (
+                      <th key={column.key} title={column.key}>
+                        {column.key}
                       </th>
-                      <td
-                        className="spreadsheet-source-column"
-                        title={row.source || ""}
-                      >
-                        {row.source}
-                      </td>
-                      {exportColumns.map((column) => {
-                        const field = {
-                          "Payor First Name": "first",
-                          "Payor Middle Name": "middle",
-                          "Payor Last Name": "last",
-                          "Payor Suffix": "suffix",
-                        }[column.key];
-                        if (field) {
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((row) => {
+                    const record = buildExportRecord(
+                      row,
+                      row.id - 1,
+                      result.rows.length,
+                      companyDeployment,
+                      agents,
+                    );
+                    return (
+                      <tr key={row.id}>
+                        <th className="spreadsheet-row-number" scope="row">
+                          {row.id + 1}
+                        </th>
+                        {exportColumns.map((column) => {
+                          const field = {
+                            "Payor First Name": "first",
+                            "Payor Middle Name": "middle",
+                            "Payor Last Name": "last",
+                            "Payor Suffix": "suffix",
+                          }[column.key];
+                          const value = record[column.key];
                           return (
                             <td key={column.key}>
                               <input
-                                className="spreadsheet-edit"
-                                value={row[field]}
+                                className={`spreadsheet-edit${column.key === "Birth Date" ? " spreadsheet-date" : ""}`}
+                                type={
+                                  column.key === "Birth Date"
+                                    ? "date"
+                                    : "text"
+                                }
+                                inputMode={
+                                  column.key === "Premium" ? "decimal" : undefined
+                                }
+                                value={String(value ?? "")}
                                 aria-label={`${column.key}, row ${row.id + 1}`}
                                 onChange={(event) =>
-                                  updateRow(row.id, field, event.target.value)
+                                  field
+                                    ? updateRow(row.id, field, event.target.value)
+                                    : updateExportCell(
+                                        row.id,
+                                        column.key,
+                                        event.target.value,
+                                      )
                                 }
                               />
                             </td>
                           );
-                        }
-                        if (column.key === "Birth Date") {
-                          return (
-                            <td key={column.key}>
-                              <input
-                                className="spreadsheet-edit spreadsheet-date"
-                                type="date"
-                                value={dateInputValue(row.birthDate)}
-                                onChange={(event) =>
-                                  updateRow(row.id, "birthDate", event.target.value)
-                                }
-                                aria-label={`Birth Date, row ${row.id + 1}`}
-                              />
-                            </td>
-                          );
-                        }
-                        const value = record[column.key];
-                        return (
-                          <td key={column.key} title={String(value ?? "")}>
-                            {value === "" || value == null ? "" : value}
-                          </td>
-                        );
-                      })}
-                      <td className="spreadsheet-formatted" title={row.formatted}>
-                        {row.formatted || "Needs review"}
-                      </td>
-                      <td className="spreadsheet-tools">
-                        <button
-                          className="join-button join-first-word-button"
-                          type="button"
-                          title="Move only the first word of the middle name into the first name for this row"
-                          disabled={!row.middle}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            joinFirstMiddleWordWithFirst(row.id);
-                          }}
-                        >
-                          ←
-                        </button>
-                        <button
-                          className="join-button move-first-to-middle-button"
-                          type="button"
-                          title="Move the last word of the first name into the beginning of the middle name for this row"
-                          disabled={!row.first || !row.first.includes(" ")}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            moveLastFirstWordToMiddle(row.id);
-                          }}
-                        >
-                          →
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <aside className="worksheet-tools-panel" aria-label="Row tools">
+              <div className="worksheet-tools-spacer"></div>
+              <div className="worksheet-tools-header">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={
+                      pageRows.length > 0 &&
+                      pageRows.every((row) => selectedRows.includes(row.id))
+                    }
+                    onChange={togglePageSelection}
+                    aria-label="Select all rows on this page"
+                  />
+                  <span>ROW TOOLS</span>
+                </label>
+              </div>
+              {pageRows.map((row) => (
+                <div className="worksheet-tools-row" key={row.id}>
+                  <div className="worksheet-source-name" title={row.source || ""}>
+                    {row.source || "—"}
+                  </div>
+                  <small className="worksheet-formatted-name" title={row.formatted}>
+                    {row.formatted || "Needs review"}
+                  </small>
+                  <div className="worksheet-tools-actions">
+                    <input
+                      type="checkbox"
+                      checked={selectedRows.includes(row.id)}
+                      onChange={() => toggleRowSelection(row.id)}
+                      aria-label={`Select row ${row.id}`}
+                    />
+                    <button
+                      className="join-button join-first-word-button"
+                      type="button"
+                      title="Move only the first word of the middle name into the first name for this row"
+                      disabled={!row.middle}
+                      onClick={() => joinFirstMiddleWordWithFirst(row.id)}
+                    >
+                      ←
+                    </button>
+                    <button
+                      className="join-button move-first-to-middle-button"
+                      type="button"
+                      title="Move the last word of the first name into the beginning of the middle name for this row"
+                      disabled={!row.first || !row.first.includes(" ")}
+                      onClick={() => moveLastFirstWordToMiddle(row.id)}
+                    >
+                      →
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </aside>
           </div>
           <div className="spreadsheet-sheetbar">
             <span className="spreadsheet-sheet-tab">Main Encoding</span>
