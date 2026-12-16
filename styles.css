@@ -870,7 +870,14 @@ footer span:first-child {
   border-color: #ffb49c;
 }
 .table-wrap {
-  overflow: visible;
+  max-height: 65vh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.table-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 .table-wrap table {
   min-width: 0;
