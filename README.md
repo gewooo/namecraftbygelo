@@ -13,7 +13,7 @@ The migration creates `public.analytics_events` with `event_type`, `visitor_id`,
 
 ## Run it
 
-Run a local web server from this folder (for example, `npx serve .`) and open the displayed URL. The app loads React, Babel, SheetJS, and `dataset.json` from the local folder, so no build step is required. Opening the HTML directly via `file://` prevents the browser from loading the dataset.
+Run a local web server from this folder (for example, `npx serve .`) and open the displayed URL. React, Babel, SheetJS, and JSZip load from their CDN scripts, while the app loads its data files from this folder; no build step is required. Opening the HTML directly via `file://` prevents the browser from loading the dataset.
 
 ## Supported input
 
@@ -26,9 +26,7 @@ Files are processed locally in the browser. The complete preview is editable and
 
 `dataset.json` is used as a runtime reference dataset: exact Payor Name matches use its known first, middle, and last name fields; unseen names use the fallback parser.
 
-The workbook in `Files/2026 Listing Format.xlsx` is kept as a reference template and is not loaded automatically. Choose a workbook to begin processing without modifying the source file. Membership fees exported to `Premium` are numeric values without currency symbols.
-
-Member First Name, Middle Name, Last Name, and Suffix are exported as Excel `PROPER()` formulas that reference the corresponding Payor fields.
+The workbook in `Files/2026 Listing Format.xlsx` is loaded as the base for every export. It preserves the template's `Main Encoding` and `Guide` sheets, column widths, layout, and cell formatting (including the Amasis MT Pro 9-point formatting). The source template is never modified. Choose an input workbook to begin processing. Membership fees exported to `Premium` are numeric values without currency symbols.
 
 After upload, the Company / Deployment field can be used to fill that column for every exported row.
 
@@ -56,9 +54,7 @@ Sex is not added automatically; existing `Sex` values are preserved and blank va
 
 Full-name tokens are preserved in the formatted fields; middle names are not shortened to initials, and unmatched words are not discarded.
 
-Member Name fields are copied from the separated Payor Name fields in uppercase; no `PROPER` formula is added.
-
-The exported workbook uses a blue styled header, Aptos fonts, alternating row fills, borders, column widths, and an Excel autofilter over the `Main Encoding` table.
+Member Name fields are copied from the separated Payor Name fields in uppercase; no `PROPER` formula is added. Both full and selected-row downloads use the original listing template.
 
 The formatted workbook uses only the company name before the first hyphen, with no date, `NEW`, or extra suffix.
 

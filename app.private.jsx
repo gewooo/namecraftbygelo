@@ -459,7 +459,20 @@ function agentForRow(index, rowCount, agents) {
   return "";
 }
 
-function downloadWorkbook(rows, originalFileName, companyDeployment, agents) {
+async function downloadWorkbook(
+  rows,
+  originalFileName,
+  companyDeployment,
+  agents,
+  templateBytes,
+) {
+  if (!templateBytes) {
+    throw new Error("The 2026 listing template is not available.");
+  }
+  if (!rows.length) {
+    throw new Error("There are no rows to export.");
+  }
+
   const output = rows.map((row, rowIndex) => {
     const source = row.raw || {};
     const value = (...names) => {
@@ -498,86 +511,267 @@ function downloadWorkbook(rows, originalFileName, companyDeployment, agents) {
       ) || value("AGENT", "Agent"),
     };
   });
-  const sheet = XLSX.utils.json_to_sheet(output);
-  const memberFormulaColumns = [
-    ["F", "first"],
-    ["G", "middle"],
-    ["H", "last"],
-    ["I", "suffix"],
-  ];
-  for (let rowIndex = 0; rowIndex < rows.length; rowIndex += 1) {
-    const rowNumber = rowIndex + 2;
-    for (const [memberColumn, field] of memberFormulaColumns) {
-      sheet[`${memberColumn}${rowNumber}`] = {
-        t: "s",
-        v: uppercaseValue(rows[rowIndex][field]),
-      };
-    }
-  }
-  const lastColumn = XLSX.utils.encode_col(Object.keys(output[0]).length - 1);
-  const lastRow = output.length + 1;
-  sheet["!autofilter"] = { ref: `A1:${lastColumn}${lastRow}` };
-  sheet["!cols"] = [
-    { wch: 24 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 14 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 14 },
-    { wch: 14 },
-    { wch: 9 },
-    { wch: 16 },
-    { wch: 18 },
-    { wch: 20 },
-    { wch: 20 },
-    { wch: 18 },
-    { wch: 28 },
-    { wch: 14 },
-    { wch: 14 },
-  ];
-  const border = {
-    top: { style: "thin", color: { rgb: "D9E5EE" } },
-    bottom: { style: "thin", color: { rgb: "D9E5EE" } },
-    left: { style: "thin", color: { rgb: "D9E5EE" } },
-    right: { style: "thin", color: { rgb: "D9E5EE" } },
-  };
-  for (let column = 0; column < Object.keys(output[0]).length; column += 1) {
-    const headerCell = sheet[XLSX.utils.encode_cell({ r: 0, c: column })];
-    headerCell.s = {
-      font: {
-        name: "Aptos Display",
-        sz: 11,
-        bold: true,
-        color: { rgb: "FFFFFF" },
-      },
-      fill: { fgColor: { rgb: "155A85" } },
-      alignment: { horizontal: "center", vertical: "center", wrapText: true },
-      border,
-    };
-    for (let row = 1; row < lastRow; row += 1) {
-      const cell = sheet[XLSX.utils.encode_cell({ r: row, c: column })];
-      if (!cell) continue;
-      cell.s = {
-        font: { name: "Aptos", sz: 10, color: { rgb: "17324D" } },
-        fill: { fgColor: { rgb: row % 2 ? "F3F8FC" : "FFFFFF" } },
-        alignment: { vertical: "center", wrapText: true },
-        border,
-      };
-    }
-  }
-  sheet["!rows"] = [{ hpt: 30 }, ...Array(output.length).fill({ hpt: 22 })];
-  const book = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(book, sheet, "Main Encoding");
-  XLSX.writeFile(book, downloadFileName(originalFileName), {
-    cellStyles: true,
+  output.forEach((record, rowIndex) => {
+    record["Member First Name"] = uppercaseValue(rows[rowIndex].first);
+    record["Member Middle Name"] = uppercaseValue(rows[rowIndex].middle);
+    record["Member Last Name"] = uppercaseValue(rows[rowIndex].last);
+    record["Member Suffix"] = uppercaseValue(rows[rowIndex].suffix);
   });
+
+  const zip = await JSZip.loadAsync(templateBytes);
+  const parseXml = (xml, description) => {
+    const document = new DOMParser().parseFromString(xml, "application/xml");
+    if (document.getElementsByTagName("parsererror").length) {
+      throw new Error(`Could not read ${description} in the listing template.`);
+    }
+    return document;
+  };
+  const workbookXml = parseXml(
+    await zip.file("xl/workbook.xml").async("string"),
+    "workbook settings",
+  );
+  const relationshipsXml = parseXml(
+    await zip.file("xl/_rels/workbook.xml.rels").async("string"),
+    "workbook sheet references",
+  );
+  const mainSheet = Array.from(
+    workbookXml.getElementsByTagNameNS(
+      "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+      "sheet",
+    ),
+  ).find((sheet) => sheet.getAttribute("name") === "Main Encoding");
+  if (!mainSheet) {
+    throw new Error('The template does not contain a "Main Encoding" sheet.');
+  }
+  const relationshipId = mainSheet.getAttributeNS(
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+    "id",
+  );
+  const worksheetRelationship = Array.from(
+    relationshipsXml.getElementsByTagNameNS(
+      "http://schemas.openxmlformats.org/package/2006/relationships",
+      "Relationship",
+    ),
+  ).find((relationship) => relationship.getAttribute("Id") === relationshipId);
+  if (!worksheetRelationship) {
+    throw new Error("The template sheet reference is missing.");
+  }
+  const worksheetPath = worksheetRelationship
+    .getAttribute("Target")
+    .split("/")
+    .reduce((segments, part) => {
+      if (part === "..") segments.pop();
+      else if (part && part !== ".") segments.push(part);
+      return segments;
+    }, ["xl"])
+    .join("/");
+  const worksheetFile = zip.file(worksheetPath);
+  const sharedStringsFile = zip.file("xl/sharedStrings.xml");
+  if (!worksheetFile || !sharedStringsFile) {
+    throw new Error("The template is missing its worksheet data.");
+  }
+  const sharedStringsXml = parseXml(
+    await sharedStringsFile.async("string"),
+    "shared strings",
+  );
+  const sharedStrings = Array.from(
+    sharedStringsXml.getElementsByTagNameNS(
+      "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+      "si",
+    ),
+  ).map((item) => item.textContent || "");
+  const worksheetXml = parseXml(
+    await worksheetFile.async("string"),
+    "Main Encoding sheet",
+  );
+  const spreadsheetNamespace =
+    "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const sheetData = worksheetXml.getElementsByTagNameNS(
+    spreadsheetNamespace,
+    "sheetData",
+  )[0];
+  if (!sheetData) {
+    throw new Error("The template's Main Encoding sheet has no data area.");
+  }
+  const cellValue = (cell) => {
+    if (cell.getAttribute("t") === "s") {
+      const value = cell.getElementsByTagNameNS(spreadsheetNamespace, "v")[0];
+      return value ? sharedStrings[Number(value.textContent)] || "" : "";
+    }
+    if (cell.getAttribute("t") === "inlineStr") {
+      return cell.getElementsByTagNameNS(spreadsheetNamespace, "is")[0]
+        ?.textContent || "";
+    }
+    return (
+      cell.getElementsByTagNameNS(spreadsheetNamespace, "v")[0]?.textContent ||
+      ""
+    );
+  };
+  const headerRow = Array.from(
+    sheetData.getElementsByTagNameNS(spreadsheetNamespace, "row"),
+  ).find((row) => row.getAttribute("r") === "1");
+  const headerCells = headerRow
+    ? Array.from(headerRow.getElementsByTagNameNS(spreadsheetNamespace, "c"))
+    : [];
+  const templateHeaders = Array.from({ length: Object.keys(output[0]).length }, (_, index) => {
+    const address = `${XLSX.utils.encode_col(index)}1`;
+    const cell = headerCells.find((candidate) => candidate.getAttribute("r") === address);
+    return cell ? cellValue(cell) : "";
+  });
+  const outputHeaders = Object.keys(output[0]);
+  if (
+    templateHeaders.length !== outputHeaders.length ||
+    templateHeaders.some((header, index) => clean(header) !== outputHeaders[index])
+  ) {
+    throw new Error("The template columns do not match the export data.");
+  }
+
+  const rowsByNumber = new Map(
+    Array.from(sheetData.getElementsByTagNameNS(spreadsheetNamespace, "row")).map(
+      (row) => [Number(row.getAttribute("r")), row],
+    ),
+  );
+  const rowTemplate = rowsByNumber.get(3) || rowsByNumber.get(2);
+  if (!rowTemplate) {
+    throw new Error("The template does not contain a formatted data row.");
+  }
+  const getOrCreateCell = (row, address) => {
+    const existing = Array.from(
+      row.getElementsByTagNameNS(spreadsheetNamespace, "c"),
+    ).find((cell) => cell.getAttribute("r") === address);
+    if (existing) return existing;
+
+    const column = XLSX.utils.decode_col(address.match(/^[A-Z]+/)[0]);
+    const cell = worksheetXml.createElementNS(spreadsheetNamespace, "c");
+    cell.setAttribute("r", address);
+    const nextCell = Array.from(
+      row.getElementsByTagNameNS(spreadsheetNamespace, "c"),
+    ).find(
+      (candidate) =>
+        XLSX.utils.decode_col(candidate.getAttribute("r").match(/^[A-Z]+/)[0]) >
+        column,
+    );
+    row.insertBefore(cell, nextCell || null);
+    return cell;
+  };
+  const setCellValue = (cell, value) => {
+    while (cell.firstChild) cell.removeChild(cell.firstChild);
+    cell.removeAttribute("t");
+    if (typeof value === "number" && Number.isFinite(value)) {
+      cell.setAttribute("t", "n");
+      const valueNode = worksheetXml.createElementNS(
+        spreadsheetNamespace,
+        "v",
+      );
+      valueNode.textContent = String(value);
+      cell.appendChild(valueNode);
+    } else if (String(value ?? "") !== "") {
+      const text = String(value ?? "");
+      cell.setAttribute("t", "inlineStr");
+      const inlineString = worksheetXml.createElementNS(
+        spreadsheetNamespace,
+        "is",
+      );
+      const textNode = worksheetXml.createElementNS(spreadsheetNamespace, "t");
+      textNode.textContent = text;
+      if (/^\s|\s$/.test(text)) {
+        textNode.setAttributeNS(
+          "http://www.w3.org/XML/1998/namespace",
+          "xml:space",
+          "preserve",
+        );
+      }
+      inlineString.appendChild(textNode);
+      cell.appendChild(inlineString);
+    }
+  };
+
+  output.forEach((record, rowIndex) => {
+    const rowNumber = rowIndex + 2;
+    let row = rowsByNumber.get(rowNumber);
+    if (!row) {
+      row = rowTemplate.cloneNode(true);
+      row.setAttribute("r", String(rowNumber));
+      Array.from(row.getElementsByTagNameNS(spreadsheetNamespace, "c")).forEach(
+        (cell) => {
+          cell.setAttribute(
+            "r",
+            cell.getAttribute("r").replace(/\d+$/, String(rowNumber)),
+          );
+          while (cell.firstChild) cell.removeChild(cell.firstChild);
+          cell.removeAttribute("t");
+        },
+      );
+      const nextRow = Array.from(
+        sheetData.getElementsByTagNameNS(spreadsheetNamespace, "row"),
+      ).find((candidate) => Number(candidate.getAttribute("r")) > rowNumber);
+      sheetData.insertBefore(row, nextRow || null);
+      rowsByNumber.set(rowNumber, row);
+    }
+    outputHeaders.forEach((header, columnIndex) => {
+      const address = `${XLSX.utils.encode_col(columnIndex)}${rowNumber}`;
+      setCellValue(getOrCreateCell(row, address), record[header]);
+    });
+  });
+
+  const dimension = worksheetXml.getElementsByTagNameNS(
+    spreadsheetNamespace,
+    "dimension",
+  )[0];
+  const dimensionRange = dimension?.getAttribute("ref").match(
+    /^([A-Z]+\d+):([A-Z]+)(\d+)$/,
+  );
+  if (dimension && dimensionRange) {
+    dimension.setAttribute(
+      "ref",
+      `${dimensionRange[1]}:${dimensionRange[2]}${Math.max(
+        Number(dimensionRange[3]),
+        output.length + 1,
+      )}`,
+    );
+  }
+
+  const calculationChain = zip.file("xl/calcChain.xml");
+  if (calculationChain) {
+    const calculationChainXml = parseXml(
+      await calculationChain.async("string"),
+      "calculation chain",
+    );
+    Array.from(
+      calculationChainXml.getElementsByTagNameNS(
+        spreadsheetNamespace,
+        "c",
+      ),
+    )
+      .filter((cell) => /^[F-I]2$/.test(cell.getAttribute("r")))
+      .forEach((cell) => cell.parentNode.removeChild(cell));
+    zip.file(
+      "xl/calcChain.xml",
+      new XMLSerializer().serializeToString(calculationChainXml),
+    );
+  }
+
+  zip.file(worksheetPath, new XMLSerializer().serializeToString(worksheetXml));
+  const blob = await zip.generateAsync({
+    type: "blob",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    compression: "DEFLATE",
+    compressionOptions: { level: 6 },
+  });
+  const downloadUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = downloadUrl;
+  link.download = downloadFileName(originalFileName);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
 }
 
 function App() {
   const inputRef = useRef(null);
+  const templateBytesRef = useRef(null);
   const [fileName, setFileName] = useState("");
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -590,6 +784,8 @@ function App() {
   const [agentOptions, setAgentOptions] = useState([]);
   const [trainingData, setTrainingData] = useState([]);
   const [trainingStatus, setTrainingStatus] = useState("Loading dataset…");
+  const [templateReady, setTemplateReady] = useState(false);
+  const [templateError, setTemplateError] = useState("");
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [analyticsEvents, setAnalyticsEvents] = useState(analyticsEventsValue);
   const [analyticsLoading, setAnalyticsLoading] = useState(false);
@@ -612,6 +808,23 @@ function App() {
     document.body.classList.toggle("dark-page", darkMode);
     return () => document.body.classList.remove("dark-page");
   }, [darkMode]);
+
+  useEffect(() => {
+    fetch("./Files/2026%20Listing%20Format.xlsx")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Template request failed (${response.status}).`);
+        }
+        return response.arrayBuffer();
+      })
+      .then((buffer) => {
+        templateBytesRef.current = buffer;
+        setTemplateReady(true);
+      })
+      .catch((error) => {
+        setTemplateError(`Could not load the 2026 listing template: ${error.message}`);
+      });
+  }, []);
 
   useEffect(() => {
     recordAnalyticsEvent("page_view").then((event) => {
@@ -853,6 +1066,20 @@ function App() {
         : [...new Set([...current, ...pageIds])],
     );
   };
+  const exportWorkbook = async (rows) => {
+    setError("");
+    try {
+      await downloadWorkbook(
+        rows,
+        fileName,
+        companyDeployment,
+        agents,
+        templateBytesRef.current,
+      );
+    } catch (error) {
+      setError(`Could not create the formatted workbook: ${error.message}`);
+    }
+  };
   const downloadSelected = () => {
     const selected =
       result?.rows.filter((row) => selectedRows.includes(row.id)) || [];
@@ -865,7 +1092,7 @@ function App() {
           setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
         }
       });
-      downloadWorkbook(selected, fileName, companyDeployment, agents);
+      exportWorkbook(selected);
     }
   };
   const downloadFormatted = () => {
@@ -877,7 +1104,7 @@ function App() {
         setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
       }
     });
-    downloadWorkbook(result.rows, fileName, companyDeployment, agents);
+    exportWorkbook(result.rows);
   };
 
   const now = Date.now();
@@ -1062,6 +1289,9 @@ function App() {
           </button>
         </div>
       </nav>
+      {(error || templateError) && (
+        <div className="error-banner">! {error || templateError}</div>
+      )}
 
       {showAnalytics ? (
         <section className="analytics-section">
@@ -1193,7 +1423,6 @@ function App() {
             />
           </div>
         )}
-        {error && <div className="error-banner">! {error}</div>}
         {fileName && !result && (
           <div className="file-pill">
             ◫ {fileName}
@@ -1262,12 +1491,16 @@ function App() {
               </button>
               <button
                 className="secondary-button"
-                disabled={!selectedRows.length}
+                disabled={!selectedRows.length || !templateReady}
                 onClick={downloadSelected}
               >
                 ↓ Selected ({selectedRows.length})
               </button>
-              <button className="formatted-button" onClick={downloadFormatted}>
+              <button
+                className="formatted-button"
+                disabled={!templateReady}
+                onClick={downloadFormatted}
+              >
                 ↓ Download
               </button>
             </div>
@@ -1333,7 +1566,7 @@ function App() {
                 className="join-all-button"
                 type="button"
                 title="Download only selected rows"
-                disabled={!selectedRows.length}
+                disabled={!selectedRows.length || !templateReady}
                 onClick={downloadSelected}
               >
                 ↓ {selectedRows.length}
