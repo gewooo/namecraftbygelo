@@ -631,19 +631,38 @@ async function downloadWorkbook(
       (row) => [Number(row.getAttribute("r")), row],
     ),
   );
-  const rowTemplate = rowsByNumber.get(3) || rowsByNumber.get(2);
+  const rowTemplate =
+    rowsByNumber.get(Math.max(...rowsByNumber.keys())) ||
+    rowsByNumber.get(3) ||
+    rowsByNumber.get(2);
   if (!rowTemplate) {
     throw new Error("The template does not contain a formatted data row.");
   }
+  const columnDefinitions = Array.from(
+    worksheetXml
+      .getElementsByTagNameNS(spreadsheetNamespace, "cols")[0]
+      ?.getElementsByTagNameNS(spreadsheetNamespace, "col") || [],
+  );
   const getOrCreateCell = (row, address) => {
     const existing = Array.from(
       row.getElementsByTagNameNS(spreadsheetNamespace, "c"),
     ).find((cell) => cell.getAttribute("r") === address);
-    if (existing) return existing;
-
     const column = XLSX.utils.decode_col(address.match(/^[A-Z]+/)[0]);
+    const columnStyle = columnDefinitions.find(
+      (definition) =>
+        Number(definition.getAttribute("min")) <= column + 1 &&
+        Number(definition.getAttribute("max")) >= column + 1,
+    )?.getAttribute("style");
+    if (existing) {
+      if (columnStyle && !existing.hasAttribute("s")) {
+        existing.setAttribute("s", columnStyle);
+      }
+      return existing;
+    }
+
     const cell = worksheetXml.createElementNS(spreadsheetNamespace, "c");
     cell.setAttribute("r", address);
+    if (columnStyle) cell.setAttribute("s", columnStyle);
     const nextCell = Array.from(
       row.getElementsByTagNameNS(spreadsheetNamespace, "c"),
     ).find(
@@ -731,24 +750,50 @@ async function downloadWorkbook(
     );
   }
 
-  const calculationChain = zip.file("xl/calcChain.xml");
-  if (calculationChain) {
-    const calculationChainXml = parseXml(
-      await calculationChain.async("string"),
-      "calculation chain",
-    );
-    Array.from(
-      calculationChainXml.getElementsByTagNameNS(
-        spreadsheetNamespace,
-        "c",
+  if (zip.file("xl/calcChain.xml")) {
+    zip.remove("xl/calcChain.xml");
+    const calculationChainRelationship = Array.from(
+      relationshipsXml.getElementsByTagNameNS(
+        "http://schemas.openxmlformats.org/package/2006/relationships",
+        "Relationship",
       ),
-    )
-      .filter((cell) => /^[F-I]2$/.test(cell.getAttribute("r")))
-      .forEach((cell) => cell.parentNode.removeChild(cell));
-    zip.file(
-      "xl/calcChain.xml",
-      new XMLSerializer().serializeToString(calculationChainXml),
+    ).find((relationship) =>
+      relationship.getAttribute("Type").endsWith("/calcChain"),
     );
+    if (calculationChainRelationship) {
+      calculationChainRelationship.parentNode.removeChild(
+        calculationChainRelationship,
+      );
+    }
+    zip.file(
+      "xl/_rels/workbook.xml.rels",
+      new XMLSerializer().serializeToString(relationshipsXml),
+    );
+    const contentTypesFile = zip.file("[Content_Types].xml");
+    if (contentTypesFile) {
+      const contentTypesXml = parseXml(
+        await contentTypesFile.async("string"),
+        "content types",
+      );
+      const calculationChainContentType = Array.from(
+        contentTypesXml.getElementsByTagNameNS(
+          "http://schemas.openxmlformats.org/package/2006/content-types",
+          "Override",
+        ),
+      ).find(
+        (override) =>
+          override.getAttribute("PartName") === "/xl/calcChain.xml",
+      );
+      if (calculationChainContentType) {
+        calculationChainContentType.parentNode.removeChild(
+          calculationChainContentType,
+        );
+        zip.file(
+          "[Content_Types].xml",
+          new XMLSerializer().serializeToString(contentTypesXml),
+        );
+      }
+    }
   }
 
   zip.file(worksheetPath, new XMLSerializer().serializeToString(worksheetXml));
