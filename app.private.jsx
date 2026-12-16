@@ -826,6 +826,7 @@ function App() {
   const [page, setPage] = useState(1);
   const [selectedRows, setSelectedRows] = useState([]);
   const [companyDeployment, setCompanyDeployment] = useState("");
+  const [companyDeploymentFocused, setCompanyDeploymentFocused] = useState(false);
   const [companyDeploymentSuggestions, setCompanyDeploymentSuggestions] =
     useState([]);
   const [companyHistoryStatus, setCompanyHistoryStatus] = useState("");
@@ -833,6 +834,8 @@ function App() {
     useState(false);
   const [companyHistorySearchError, setCompanyHistorySearchError] =
     useState("");
+  const [companyHistoryLoading, setCompanyHistoryLoading] = useState(false);
+  const companyHistorySavedNamesRef = useRef(new Set());
   const [agents, setAgents] = useState([""]);
   const [agentOptions, setAgentOptions] = useState([]);
   const [trainingData, setTrainingData] = useState([]);
@@ -938,16 +941,19 @@ function App() {
     if (!analyticsAccessToken) {
       setCompanyDeploymentSuggestions([]);
       setCompanyHistorySearchError("");
+      setCompanyHistoryLoading(false);
       return;
     }
     if (!searchTerm) {
       setCompanyDeploymentSuggestions([]);
       setCompanyHistorySearchError("");
+      setCompanyHistoryLoading(false);
       return;
     }
 
     setCompanyDeploymentSuggestions([]);
     setCompanyHistorySearchError("");
+    setCompanyHistoryLoading(true);
     let active = true;
     let controller;
     const timeout = window.setTimeout(async () => {
@@ -958,7 +964,10 @@ function App() {
         .querySelector('meta[name="supabase-anon-key"]')
         ?.content?.trim();
       if (!supabaseUrl || !supabaseKey) {
-        setCompanyHistorySearchError("Company history is not configured.");
+        if (active) {
+          setCompanyHistorySearchError("Company history is not configured.");
+          setCompanyHistoryLoading(false);
+        }
         return;
       }
 
@@ -970,18 +979,25 @@ function App() {
         limit: "10",
       });
       try {
-        const response = await fetch(
+        const response = await requestCompanyHistory(
           `${supabaseUrl.replace(/\/$/, "")}/rest/v1/company_deployment_history?${params}`,
           {
             headers: {
               apikey: supabaseKey,
-              Authorization: `Bearer ${analyticsAccessToken}`,
             },
             signal: controller.signal,
           },
         );
         if (!response.ok) {
-          throw new Error(`Search failed (${response.status}).`);
+          const message =
+            response.status === 401
+              ? "Your sign-in expired. Sign in again to load company history."
+              : response.status === 403
+                ? "History access was denied. Run the updated supabase-analytics.sql script."
+                : response.status === 404
+                  ? "Company history table was not found. Run supabase-analytics.sql in Supabase."
+                  : `Search failed (${response.status}).`;
+          throw new Error(message);
         }
         const matches = await response.json();
         if (!Array.isArray(matches)) {
@@ -996,9 +1012,15 @@ function App() {
       } catch (error) {
         if (active && error.name !== "AbortError") {
           setCompanyHistorySearchError(
-            `Could not search company history: ${error.message}`,
+            error.message.startsWith("Your sign-in") ||
+              error.message.startsWith("History access") ||
+              error.message.startsWith("Company history table")
+              ? error.message
+              : `Could not search company history: ${error.message}`,
           );
         }
+      } finally {
+        if (active) setCompanyHistoryLoading(false);
       }
     }, 250);
 
@@ -1211,9 +1233,16 @@ function App() {
       setError(`Could not create the formatted workbook: ${error.message}`);
     }
   };
-  const saveCompanyDeploymentHistory = async () => {
-    const name = clean(companyDeployment);
-    if (!analyticsAccessToken || !name) return;
+  const saveCompanyDeploymentHistory = async (value = companyDeployment) => {
+    const name = clean(value);
+    const nameKey = name.toLowerCase();
+    if (
+      !analyticsAccessToken ||
+      !name ||
+      companyHistorySavedNamesRef.current.has(nameKey)
+    ) {
+      return;
+    }
 
     const supabaseUrl = document
       .querySelector('meta[name="supabase-url"]')
@@ -1227,16 +1256,15 @@ function App() {
       return;
     }
 
-    setCompanyHistoryStatus("Saving company history…");
+    setCompanyHistoryStatus("Saving company history automatically…");
     setCompanyHistoryStatusIsError(false);
     try {
-      const response = await fetch(
+      const response = await requestCompanyHistory(
         `${supabaseUrl.replace(/\/$/, "")}/rest/v1/company_deployment_history?on_conflict=name_key`,
         {
           method: "POST",
           headers: {
             apikey: supabaseKey,
-            Authorization: `Bearer ${analyticsAccessToken}`,
             "Content-Type": "application/json",
             Prefer: "resolution=ignore-duplicates,return=minimal",
           },
@@ -1244,19 +1272,52 @@ function App() {
         },
       );
       if (!response.ok) {
-        throw new Error(`Save failed (${response.status}).`);
+        const message =
+          response.status === 401
+            ? "Your sign-in expired. Sign in again to save company history."
+            : response.status === 403
+              ? "History access was denied. Run the updated supabase-analytics.sql script."
+              : response.status === 404
+                ? "Company history table was not found. Run supabase-analytics.sql in Supabase."
+                : `Save failed (${response.status}).`;
+        throw new Error(message);
       }
+      companyHistorySavedNamesRef.current.add(nameKey);
       setCompanyDeploymentSuggestions((current) =>
         [name, ...current.filter((item) => item.toLowerCase() !== name.toLowerCase())]
           .sort((left, right) => left.localeCompare(right))
           .slice(0, 10),
       );
-      setCompanyHistoryStatus("Saved for signed-in company users.");
+      setCompanyHistoryStatus("Automatically saved for all signed-in users.");
     } catch (error) {
-      setCompanyHistoryStatus(`Could not save company history: ${error.message}`);
+      setCompanyHistoryStatus(
+        error.message.startsWith("Your sign-in") ||
+          error.message.startsWith("History access") ||
+          error.message.startsWith("Company history table")
+          ? error.message
+          : `Could not save company history: ${error.message}`,
+      );
       setCompanyHistoryStatusIsError(true);
     }
   };
+  useEffect(() => {
+    const name = clean(companyDeployment);
+    const nameKey = name.toLowerCase();
+    if (
+      !analyticsAccessToken ||
+      companyDeploymentFocused ||
+      !name ||
+      companyHistorySavedNamesRef.current.has(nameKey)
+    ) {
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      if (!companyHistorySavedNamesRef.current.has(nameKey)) {
+        saveCompanyDeploymentHistory(name);
+      }
+    }, 500);
+    return () => window.clearTimeout(timeout);
+  }, [companyDeployment, companyDeploymentFocused, analyticsAccessToken]);
   const downloadSelected = () => {
     const selected =
       result?.rows.filter((row) => selectedRows.includes(row.id)) || [];
@@ -1359,6 +1420,26 @@ function App() {
     sessionStorage.setItem("analytics-refresh-token", data.refresh_token);
     setAnalyticsAccessToken(data.access_token);
     return data.access_token;
+  };
+
+  const requestCompanyHistory = async (url, options) => {
+    const fetchWithToken = (token) =>
+      fetch(url, {
+        ...options,
+        headers: {
+          ...options.headers,
+          Authorization: `Bearer ${token}`,
+        },
+      });
+    let response = await fetchWithToken(analyticsAccessToken);
+    if (response.status === 401) {
+      const refreshedAccessToken = await refreshAnalyticsSession();
+      if (refreshedAccessToken) {
+        response = await fetchWithToken(refreshedAccessToken);
+      }
+    }
+    if (response.status === 401) clearAnalyticsSession();
+    return response;
   };
 
   const loadSupabaseAnalytics = async (accessToken = analyticsAccessToken) => {
@@ -1772,6 +1853,8 @@ function App() {
                       setCompanyHistoryStatusIsError(false);
                       setCompanyHistorySearchError("");
                     }}
+                    onFocus={() => setCompanyDeploymentFocused(true)}
+                    onBlur={() => setCompanyDeploymentFocused(false)}
                     placeholder="Type company name"
                   />
                 </label>
@@ -1781,31 +1864,27 @@ function App() {
                   ))}
                 </datalist>
                 <div className="company-history-note">
-                  <div className="company-history-actions">
-                    {analyticsAccessToken ? (
+                  {!analyticsAccessToken && (
+                    <div className="company-history-actions">
                       <button
-                        className="company-history-save"
-                        type="button"
-                        disabled={!clean(companyDeployment)}
-                        onClick={saveCompanyDeploymentHistory}
-                      >
-                        Save name
-                      </button>
-                    ) : (
-                      <button
-                        className="company-history-save"
+                        className="company-history-login"
                         type="button"
                         onClick={requestCompanyHistorySignIn}
                       >
                         Sign in to access history
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                   <small>
                     {analyticsAccessToken
-                      ? "Saved names are available to all signed-in users."
-                      : "Sign in to search history. Names you save are available to other signed-in users."}
+                      ? "When you leave this field, the name is automatically saved and available to all signed-in users."
+                      : "Sign in to search saved names. Names entered while signed in are automatically saved for all signed-in users."}
                   </small>
+                  {companyHistoryLoading && (
+                    <small role="status" aria-live="polite">
+                      Loading saved company names…
+                    </small>
+                  )}
                   {companyHistorySearchError && (
                     <small
                       className="company-history-status is-error"
