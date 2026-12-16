@@ -1315,38 +1315,91 @@ function App() {
   });
   const maxActivity = Math.max(1, ...activity.map((day) => day.count));
 
+  const clearAnalyticsSession = () => {
+    sessionStorage.removeItem("analytics-access-token");
+    sessionStorage.removeItem("analytics-refresh-token");
+    setAnalyticsAccessToken("");
+  };
+
+  const refreshAnalyticsSession = async () => {
+    const supabaseUrl = document.querySelector('meta[name="supabase-url"]')?.content?.trim();
+    const supabaseKey = document.querySelector('meta[name="supabase-anon-key"]')?.content?.trim();
+    const refreshToken = sessionStorage.getItem("analytics-refresh-token");
+    if (!refreshToken) return "";
+    if (!supabaseUrl || !supabaseKey) {
+      throw new Error("Supabase authentication is not configured.");
+    }
+
+    const response = await fetch(
+      `${supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=refresh_token`,
+      {
+        method: "POST",
+        headers: {
+          apikey: supabaseKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      },
+    );
+    const data = await response.json();
+    if (!response.ok) {
+      if (response.status === 400 || response.status === 401) {
+        clearAnalyticsSession();
+        throw new Error("Your analytics session has expired. Sign in again.");
+      }
+      throw new Error(
+        data.error_description || data.msg || `Session refresh failed (${response.status}).`,
+      );
+    }
+    if (!data.access_token || !data.refresh_token) {
+      throw new Error("Supabase returned incomplete session refresh data.");
+    }
+
+    sessionStorage.setItem("analytics-access-token", data.access_token);
+    sessionStorage.setItem("analytics-refresh-token", data.refresh_token);
+    setAnalyticsAccessToken(data.access_token);
+    return data.access_token;
+  };
+
   const loadSupabaseAnalytics = async (accessToken = analyticsAccessToken) => {
     setAnalyticsLoading(true);
     const supabaseUrl = document.querySelector('meta[name="supabase-url"]')?.content?.trim();
     const supabaseKey = document.querySelector('meta[name="supabase-anon-key"]')?.content?.trim();
-    if (supabaseUrl && supabaseKey && accessToken) {
-      try {
-        const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
-        const response = await fetch(
-          `${supabaseUrl.replace(/\/$/, "")}/rest/v1/analytics_events?event_at=gte.${cutoff}&select=*&order=event_at.desc&limit=1000`,
-          {
-            headers: {
-              apikey: supabaseKey,
-              Authorization: `Bearer ${accessToken}`,
-            },
+    try {
+      if (!supabaseUrl || !supabaseKey || !accessToken) return;
+
+      const analyticsUrl = `${supabaseUrl.replace(/\/$/, "")}/rest/v1/analytics_events?event_at=gte.${new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()}&select=*&order=event_at.desc&limit=1000`;
+      const fetchEvents = (token) =>
+        fetch(analyticsUrl, {
+          headers: {
+            apikey: supabaseKey,
+            Authorization: `Bearer ${token}`,
           },
-        );
-        if (response.ok) {
-          const remoteEvents = await response.json();
-          if (Array.isArray(remoteEvents)) {
-            setAnalyticsEvents(remoteEvents);
-            localStorage.setItem("analytics-events", JSON.stringify(remoteEvents));
-          }
-        } else if (response.status === 401) {
-          sessionStorage.removeItem("analytics-access-token");
-          setAnalyticsAccessToken("");
-          setAnalyticsLoginError("Your analytics session has expired. Sign in again.");
+        });
+      let response = await fetchEvents(accessToken);
+      if (response.status === 401) {
+        const refreshedAccessToken = await refreshAnalyticsSession();
+        if (refreshedAccessToken) {
+          response = await fetchEvents(refreshedAccessToken);
         }
-      } catch {
-        setAnalyticsLoginError("Could not connect to Supabase.");
       }
+      if (response.ok) {
+        const remoteEvents = await response.json();
+        if (Array.isArray(remoteEvents)) {
+          setAnalyticsEvents(remoteEvents);
+          localStorage.setItem("analytics-events", JSON.stringify(remoteEvents));
+        }
+      } else if (response.status === 401) {
+        clearAnalyticsSession();
+        setAnalyticsLoginError("Your analytics session has expired. Sign in again.");
+      } else {
+        throw new Error(`Analytics refresh failed (${response.status}).`);
+      }
+    } catch (error) {
+      setAnalyticsLoginError(error.message || "Could not connect to Supabase.");
+    } finally {
+      setAnalyticsLoading(false);
     }
-    setAnalyticsLoading(false);
   };
 
   const signInAnalytics = async (event) => {
@@ -1374,7 +1427,11 @@ function App() {
       if (!response.ok) {
         throw new Error(data.error_description || data.msg || "Invalid email or password.");
       }
+      if (!data.access_token || !data.refresh_token) {
+        throw new Error("Supabase returned incomplete sign-in data.");
+      }
       sessionStorage.setItem("analytics-access-token", data.access_token);
+      sessionStorage.setItem("analytics-refresh-token", data.refresh_token);
       setAnalyticsAccessToken(data.access_token);
       setAnalyticsPassword("");
       setAnalyticsLoginError("");
@@ -1392,8 +1449,7 @@ function App() {
   };
 
   const signOutAnalytics = () => {
-    sessionStorage.removeItem("analytics-access-token");
-    setAnalyticsAccessToken("");
+    clearAnalyticsSession();
     setAnalyticsPassword("");
     setAnalyticsLoginError("");
     setCompanyHistoryStatus("");
@@ -1514,7 +1570,7 @@ function App() {
               <p>Activity from the last 30 days</p>
             </div>
             <div className="analytics-heading-actions">
-              <button className="secondary-button" type="button" onClick={loadSupabaseAnalytics} disabled={analyticsLoading}>
+              <button className="secondary-button" type="button" onClick={() => loadSupabaseAnalytics()} disabled={analyticsLoading}>
                 {analyticsLoading ? "Refreshing…" : "Refresh"}
               </button>
               <button className="secondary-button" type="button" onClick={signOutAnalytics}>Sign out</button>
