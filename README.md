@@ -9,7 +9,7 @@ Use `See analytics` to sign in and review private website visits, uploads, downl
 
 Run `supabase-analytics.sql` in the Supabase SQL Editor. Then add your project URL and public anonymous key to the `supabase-url` and `supabase-anon-key` meta tags in `index.html`.
 
-The migration creates `public.analytics_events` with `event_type`, `visitor_id`, `session_id`, `page_path`, `metadata`, and `event_at`. It enables anonymous inserts and authenticated reads. Create one Supabase Auth account for yourself, then sign in from the analytics panel. Anyone with that account credentials can view the analytics.
+The migration creates `public.analytics_events` with `event_type`, `visitor_id`, `session_id`, `page_path`, `metadata`, and `event_at`, plus the shared `public.company_deployment_history` autocomplete table. Company/deployment suggestions are readable by all app users; a name is contributed only when the user opts in and presses Save beside the field. Re-run the SQL script in Supabase after updating it. Create one Supabase Auth account for yourself, then sign in from the analytics panel. Anyone with that account credentials can view the analytics.
 
 ## Run it
 
@@ -29,6 +29,8 @@ Files are processed locally in the browser. The complete preview is editable and
 The workbook in `Files/2026 Listing Format.xlsx` is loaded as the base for every export. It preserves the template's `Main Encoding` and `Guide` sheets, column widths, layout, and cell formatting (including the Amasis MT Pro 9-point formatting). The source template is never modified. Choose an input workbook to begin processing. Membership fees exported to `Premium` are numeric values without currency symbols.
 
 After upload, the Company / Deployment field can be used to fill that column for every exported row.
+
+The Company / Deployment input searches shared Supabase history as you type. Saving a new suggestion is optional and requires checking the clearly labeled opt-in and pressing Save.
 
 The Agent inputs fill the `AGENT` column using balanced contiguous ranges. Use the `+` button to add unlimited agents; for example, two agents across 50 rows receive rows 1–25 and 26–50. Each exported cell contains one agent only.
 

@@ -825,6 +825,14 @@ function App() {
   const [page, setPage] = useState(1);
   const [selectedRows, setSelectedRows] = useState([]);
   const [companyDeployment, setCompanyDeployment] = useState("");
+  const [companyDeploymentSuggestions, setCompanyDeploymentSuggestions] =
+    useState([]);
+  const [shareCompanyDeployment, setShareCompanyDeployment] = useState(false);
+  const [companyHistoryStatus, setCompanyHistoryStatus] = useState("");
+  const [companyHistoryStatusIsError, setCompanyHistoryStatusIsError] =
+    useState(false);
+  const [companyHistorySearchError, setCompanyHistorySearchError] =
+    useState("");
   const [agents, setAgents] = useState([""]);
   const [agentOptions, setAgentOptions] = useState([]);
   const [trainingData, setTrainingData] = useState([]);
@@ -924,6 +932,77 @@ function App() {
         setError(`Could not load the agent list: ${error.message}`),
       );
   }, []);
+
+  useEffect(() => {
+    const searchTerm = clean(companyDeployment);
+    if (!searchTerm) {
+      setCompanyDeploymentSuggestions([]);
+      setCompanyHistorySearchError("");
+      return;
+    }
+
+    setCompanyDeploymentSuggestions([]);
+    setCompanyHistorySearchError("");
+    let active = true;
+    let controller;
+    const timeout = window.setTimeout(async () => {
+      const supabaseUrl = document
+        .querySelector('meta[name="supabase-url"]')
+        ?.content?.trim();
+      const supabaseKey = document
+        .querySelector('meta[name="supabase-anon-key"]')
+        ?.content?.trim();
+      if (!supabaseUrl || !supabaseKey) {
+        setCompanyHistorySearchError("Shared history is not configured.");
+        return;
+      }
+
+      controller = new AbortController();
+      const params = new URLSearchParams({
+        select: "name",
+        name: `ilike.${searchTerm}%`,
+        order: "name.asc",
+        limit: "10",
+      });
+      try {
+        const response = await fetch(
+          `${supabaseUrl.replace(/\/$/, "")}/rest/v1/company_deployment_history?${params}`,
+          {
+            headers: {
+              apikey: supabaseKey,
+              Authorization: `Bearer ${supabaseKey}`,
+            },
+            signal: controller.signal,
+          },
+        );
+        if (!response.ok) {
+          throw new Error(`Search failed (${response.status}).`);
+        }
+        const matches = await response.json();
+        if (!Array.isArray(matches)) {
+          throw new Error("Supabase returned an invalid history response.");
+        }
+        if (active) {
+          setCompanyDeploymentSuggestions(
+            matches.map((match) => match.name).filter(Boolean),
+          );
+          setCompanyHistorySearchError("");
+        }
+      } catch (error) {
+        if (active && error.name !== "AbortError") {
+          setCompanyHistorySearchError(
+            `Could not search shared history: ${error.message}`,
+          );
+        }
+      }
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller?.abort();
+    };
+  }, [companyDeployment]);
 
   const processFile = (file) => {
     if (!file) return;
@@ -1091,6 +1170,9 @@ function App() {
       current ? { ...current, rows: current.originalRows } : current,
     );
     setCompanyDeployment("");
+    setShareCompanyDeployment(false);
+    setCompanyHistoryStatus("");
+    setCompanyHistoryStatusIsError(false);
     setAgents([""]);
     setQuery("");
     setPage(1);
@@ -1123,6 +1205,52 @@ function App() {
       );
     } catch (error) {
       setError(`Could not create the formatted workbook: ${error.message}`);
+    }
+  };
+  const saveCompanyDeploymentHistory = async () => {
+    const name = clean(companyDeployment);
+    if (!shareCompanyDeployment || !name) return;
+
+    const supabaseUrl = document
+      .querySelector('meta[name="supabase-url"]')
+      ?.content?.trim();
+    const supabaseKey = document
+      .querySelector('meta[name="supabase-anon-key"]')
+      ?.content?.trim();
+    if (!supabaseUrl || !supabaseKey) {
+      setCompanyHistoryStatus("Shared history is not configured.");
+      setCompanyHistoryStatusIsError(true);
+      return;
+    }
+
+    setCompanyHistoryStatus("Saving to shared history…");
+    setCompanyHistoryStatusIsError(false);
+    try {
+      const response = await fetch(
+        `${supabaseUrl.replace(/\/$/, "")}/rest/v1/company_deployment_history?on_conflict=name_key`,
+        {
+          method: "POST",
+          headers: {
+            apikey: supabaseKey,
+            Authorization: `Bearer ${supabaseKey}`,
+            "Content-Type": "application/json",
+            Prefer: "resolution=ignore-duplicates,return=minimal",
+          },
+          body: JSON.stringify({ name }),
+        },
+      );
+      if (!response.ok) {
+        throw new Error(`Save failed (${response.status}).`);
+      }
+      setCompanyDeploymentSuggestions((current) =>
+        [name, ...current.filter((item) => item.toLowerCase() !== name.toLowerCase())]
+          .sort((left, right) => left.localeCompare(right))
+          .slice(0, 10),
+      );
+      setCompanyHistoryStatus("Saved. This suggestion is visible to all users.");
+    } catch (error) {
+      setCompanyHistoryStatus(`Could not save shared history: ${error.message}`);
+      setCompanyHistoryStatusIsError(true);
     }
   };
   const downloadSelected = () => {
@@ -1279,6 +1407,8 @@ function App() {
             <p>
               We use optional analytics to record page views and workbook activity.
               Uploaded workbook contents stay in your browser and are not uploaded.
+              Company/deployment autocomplete searches shared history; new values
+              are shared only when you opt in and choose Save beside that field.
               <button
                 className="consent-terms-button"
                 type="button"
@@ -1529,6 +1659,9 @@ function App() {
                   setPage(1);
                   setSelectedRows([]);
                   setCompanyDeployment("");
+                  setShareCompanyDeployment(false);
+                  setCompanyHistoryStatus("");
+                  setCompanyHistoryStatusIsError(false);
                   setAgents([""]);
                 }}
               >
@@ -1555,14 +1688,76 @@ function App() {
               <span className="table-icon">▤</span> PAYOR NAME PREVIEW
             </div>
             <div className="preview-inputs">
-              <label className="company-field">
-                Company / Deployment
-                <input
-                  value={companyDeployment}
-                  onChange={(event) => setCompanyDeployment(event.target.value)}
-                  placeholder="Type company name"
-                />
-              </label>
+              <div className="company-history-field">
+                <label className="company-field">
+                  Company / Deployment
+                  <input
+                    list="company-deployment-history-options"
+                    value={companyDeployment}
+                    maxLength={200}
+                    onChange={(event) => {
+                      setCompanyDeployment(event.target.value);
+                      setCompanyHistoryStatus("");
+                      setCompanyHistoryStatusIsError(false);
+                      setCompanyHistorySearchError("");
+                    }}
+                    placeholder="Type company name"
+                  />
+                </label>
+                <datalist id="company-deployment-history-options">
+                  {companyDeploymentSuggestions.map((name) => (
+                    <option key={name} value={name} />
+                  ))}
+                </datalist>
+                <div className="company-history-note">
+                  <div className="company-history-actions">
+                    <label className="company-history-opt-in">
+                      <input
+                        type="checkbox"
+                        checked={shareCompanyDeployment}
+                        onChange={(event) =>
+                          setShareCompanyDeployment(event.target.checked)
+                        }
+                      />
+                      I agree to share entered names with all users
+                    </label>
+                    <button
+                      className="company-history-save"
+                      type="button"
+                      disabled={!shareCompanyDeployment || !clean(companyDeployment)}
+                      onClick={saveCompanyDeploymentHistory}
+                    >
+                      Save name
+                    </button>
+                  </div>
+                  <small>
+                    Typing searches shared Supabase history. Saved names remain
+                    visible to all app users.
+                  </small>
+                  {companyHistorySearchError && (
+                    <small
+                      className="company-history-status is-error"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {companyHistorySearchError}
+                    </small>
+                  )}
+                  {companyHistoryStatus && (
+                    <small
+                      className={
+                        companyHistoryStatusIsError
+                          ? "company-history-status is-error"
+                          : "company-history-status"
+                      }
+                      role="status"
+                      aria-live="polite"
+                    >
+                      {companyHistoryStatus}
+                    </small>
+                  )}
+                </div>
+              </div>
               <div className="agent-inputs">
                 {agents.map((agentValue, index) => (
                   <label className="company-field agent-field" key={`agent-${index}`}>

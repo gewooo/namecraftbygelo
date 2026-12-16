@@ -32,3 +32,31 @@ create policy "analytics authenticated read"
   for select
   to authenticated
   using (true);
+
+create table if not exists public.company_deployment_history (
+  id uuid primary key default gen_random_uuid(),
+  name text not null
+    check (name = btrim(name) and length(name) between 1 and 200),
+  name_key text generated always as (lower(btrim(name))) stored unique,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+grant select, insert on public.company_deployment_history to anon, authenticated;
+
+alter table public.company_deployment_history enable row level security;
+
+drop policy if exists "company history shared read" on public.company_deployment_history;
+create policy "company history shared read"
+  on public.company_deployment_history
+  for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "company history shared insert" on public.company_deployment_history;
+create policy "company history shared insert"
+  on public.company_deployment_history
+  for insert
+  to anon, authenticated
+  with check (true);
+
+notify pgrst, 'reload schema';
