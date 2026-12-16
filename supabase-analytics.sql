@@ -41,22 +41,25 @@ create table if not exists public.company_deployment_history (
   created_at timestamptz not null default timezone('utc', now())
 );
 
-grant select, insert on public.company_deployment_history to anon, authenticated;
+revoke all on table public.company_deployment_history from anon, PUBLIC;
+grant select, insert on public.company_deployment_history to authenticated;
 
 alter table public.company_deployment_history enable row level security;
 
 drop policy if exists "company history shared read" on public.company_deployment_history;
-create policy "company history shared read"
+drop policy if exists "company history authenticated read" on public.company_deployment_history;
+create policy "company history authenticated read"
   on public.company_deployment_history
   for select
-  to anon, authenticated
+  to authenticated
   using (true);
 
 drop policy if exists "company history shared insert" on public.company_deployment_history;
-create policy "company history shared insert"
+drop policy if exists "company history authenticated insert" on public.company_deployment_history;
+create policy "company history authenticated insert"
   on public.company_deployment_history
   for insert
-  to anon, authenticated
+  to authenticated
   with check (true);
 
 notify pgrst, 'reload schema';

@@ -817,6 +817,7 @@ async function downloadWorkbook(
 function App() {
   const inputRef = useRef(null);
   const templateBytesRef = useRef(null);
+  const historySignInRequestedRef = useRef(false);
   const [fileName, setFileName] = useState("");
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
@@ -827,7 +828,6 @@ function App() {
   const [companyDeployment, setCompanyDeployment] = useState("");
   const [companyDeploymentSuggestions, setCompanyDeploymentSuggestions] =
     useState([]);
-  const [shareCompanyDeployment, setShareCompanyDeployment] = useState(false);
   const [companyHistoryStatus, setCompanyHistoryStatus] = useState("");
   const [companyHistoryStatusIsError, setCompanyHistoryStatusIsError] =
     useState(false);
@@ -935,6 +935,11 @@ function App() {
 
   useEffect(() => {
     const searchTerm = clean(companyDeployment);
+    if (!analyticsAccessToken) {
+      setCompanyDeploymentSuggestions([]);
+      setCompanyHistorySearchError("");
+      return;
+    }
     if (!searchTerm) {
       setCompanyDeploymentSuggestions([]);
       setCompanyHistorySearchError("");
@@ -953,7 +958,7 @@ function App() {
         .querySelector('meta[name="supabase-anon-key"]')
         ?.content?.trim();
       if (!supabaseUrl || !supabaseKey) {
-        setCompanyHistorySearchError("Shared history is not configured.");
+        setCompanyHistorySearchError("Company history is not configured.");
         return;
       }
 
@@ -970,7 +975,7 @@ function App() {
           {
             headers: {
               apikey: supabaseKey,
-              Authorization: `Bearer ${supabaseKey}`,
+              Authorization: `Bearer ${analyticsAccessToken}`,
             },
             signal: controller.signal,
           },
@@ -991,7 +996,7 @@ function App() {
       } catch (error) {
         if (active && error.name !== "AbortError") {
           setCompanyHistorySearchError(
-            `Could not search shared history: ${error.message}`,
+            `Could not search company history: ${error.message}`,
           );
         }
       }
@@ -1002,7 +1007,7 @@ function App() {
       window.clearTimeout(timeout);
       controller?.abort();
     };
-  }, [companyDeployment]);
+  }, [companyDeployment, analyticsAccessToken]);
 
   const processFile = (file) => {
     if (!file) return;
@@ -1170,7 +1175,6 @@ function App() {
       current ? { ...current, rows: current.originalRows } : current,
     );
     setCompanyDeployment("");
-    setShareCompanyDeployment(false);
     setCompanyHistoryStatus("");
     setCompanyHistoryStatusIsError(false);
     setAgents([""]);
@@ -1209,7 +1213,7 @@ function App() {
   };
   const saveCompanyDeploymentHistory = async () => {
     const name = clean(companyDeployment);
-    if (!shareCompanyDeployment || !name) return;
+    if (!analyticsAccessToken || !name) return;
 
     const supabaseUrl = document
       .querySelector('meta[name="supabase-url"]')
@@ -1218,12 +1222,12 @@ function App() {
       .querySelector('meta[name="supabase-anon-key"]')
       ?.content?.trim();
     if (!supabaseUrl || !supabaseKey) {
-      setCompanyHistoryStatus("Shared history is not configured.");
+      setCompanyHistoryStatus("Company history is not configured.");
       setCompanyHistoryStatusIsError(true);
       return;
     }
 
-    setCompanyHistoryStatus("Saving to shared history…");
+    setCompanyHistoryStatus("Saving company history…");
     setCompanyHistoryStatusIsError(false);
     try {
       const response = await fetch(
@@ -1232,7 +1236,7 @@ function App() {
           method: "POST",
           headers: {
             apikey: supabaseKey,
-            Authorization: `Bearer ${supabaseKey}`,
+            Authorization: `Bearer ${analyticsAccessToken}`,
             "Content-Type": "application/json",
             Prefer: "resolution=ignore-duplicates,return=minimal",
           },
@@ -1247,9 +1251,9 @@ function App() {
           .sort((left, right) => left.localeCompare(right))
           .slice(0, 10),
       );
-      setCompanyHistoryStatus("Saved. This suggestion is visible to all users.");
+      setCompanyHistoryStatus("Saved for signed-in company users.");
     } catch (error) {
-      setCompanyHistoryStatus(`Could not save shared history: ${error.message}`);
+      setCompanyHistoryStatus(`Could not save company history: ${error.message}`);
       setCompanyHistoryStatusIsError(true);
     }
   };
@@ -1374,7 +1378,12 @@ function App() {
       setAnalyticsAccessToken(data.access_token);
       setAnalyticsPassword("");
       setAnalyticsLoginError("");
-      loadSupabaseAnalytics(data.access_token);
+      if (historySignInRequestedRef.current) {
+        historySignInRequestedRef.current = false;
+        setShowAnalytics(false);
+      } else {
+        loadSupabaseAnalytics(data.access_token);
+      }
     } catch (error) {
       setAnalyticsLoginError(error.message);
     } finally {
@@ -1387,15 +1396,23 @@ function App() {
     setAnalyticsAccessToken("");
     setAnalyticsPassword("");
     setAnalyticsLoginError("");
+    setCompanyHistoryStatus("");
+    setCompanyHistoryStatusIsError(false);
   };
 
   const openAnalytics = () => {
     if (showAnalytics) {
+      historySignInRequestedRef.current = false;
       setShowAnalytics(false);
       return;
     }
     setShowAnalytics(true);
     if (analyticsAccessToken) loadSupabaseAnalytics();
+  };
+  const requestCompanyHistorySignIn = () => {
+    historySignInRequestedRef.current = true;
+    setAnalyticsLoginError("");
+    setShowAnalytics(true);
   };
 
   return (
@@ -1407,8 +1424,7 @@ function App() {
             <p>
               We use optional analytics to record page views and workbook activity.
               Uploaded workbook contents stay in your browser and are not uploaded.
-              Company/deployment autocomplete searches shared history; new values
-              are shared only when you opt in and choose Save beside that field.
+              Company/deployment history is available only to signed-in users.
               <button
                 className="consent-terms-button"
                 type="button"
@@ -1473,8 +1489,8 @@ function App() {
           <div className="eyebrow"><span className="status-dot"></span> WEBSITE ANALYTICS</div>
           {!analyticsAccessToken ? (
             <div className="analytics-login-card">
-              <h1>Private analytics</h1>
-              <p>Sign in with your Supabase account to view website activity.</p>
+              <h1>Company sign-in</h1>
+              <p>Sign in with your Supabase account to access company history and analytics.</p>
               <form onSubmit={signInAnalytics}>
                 <label className="analytics-login-field">
                   Email
@@ -1659,7 +1675,6 @@ function App() {
                   setPage(1);
                   setSelectedRows([]);
                   setCompanyDeployment("");
-                  setShareCompanyDeployment(false);
                   setCompanyHistoryStatus("");
                   setCompanyHistoryStatusIsError(false);
                   setAgents([""]);
@@ -1711,28 +1726,29 @@ function App() {
                 </datalist>
                 <div className="company-history-note">
                   <div className="company-history-actions">
-                    <label className="company-history-opt-in">
-                      <input
-                        type="checkbox"
-                        checked={shareCompanyDeployment}
-                        onChange={(event) =>
-                          setShareCompanyDeployment(event.target.checked)
-                        }
-                      />
-                      I agree to share entered names with all users
-                    </label>
-                    <button
-                      className="company-history-save"
-                      type="button"
-                      disabled={!shareCompanyDeployment || !clean(companyDeployment)}
-                      onClick={saveCompanyDeploymentHistory}
-                    >
-                      Save name
-                    </button>
+                    {analyticsAccessToken ? (
+                      <button
+                        className="company-history-save"
+                        type="button"
+                        disabled={!clean(companyDeployment)}
+                        onClick={saveCompanyDeploymentHistory}
+                      >
+                        Save name
+                      </button>
+                    ) : (
+                      <button
+                        className="company-history-save"
+                        type="button"
+                        onClick={requestCompanyHistorySignIn}
+                      >
+                        Sign in to access history
+                      </button>
+                    )}
                   </div>
                   <small>
-                    Typing searches shared Supabase history. Saved names remain
-                    visible to all app users.
+                    {analyticsAccessToken
+                      ? "Saved names are available to all signed-in users."
+                      : "Sign in to search history. Names you save are available to other signed-in users."}
                   </small>
                   {companyHistorySearchError && (
                     <small
