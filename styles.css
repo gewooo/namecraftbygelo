@@ -1590,7 +1590,7 @@ footer span:first-child {
   padding: 9px 16px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
   border-bottom: 1px solid #edf0f4;
   background: #fbfcfe;
@@ -1615,6 +1615,7 @@ footer span:first-child {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin-left: clamp(24px, 11vw, 170px);
 }
 .row-action-button {
   min-height: 32px;
@@ -1665,6 +1666,7 @@ footer span:first-child {
   }
   .row-actions-buttons {
     width: 100%;
+    margin-left: 0;
   }
   .row-action-button {
     flex: 1;
