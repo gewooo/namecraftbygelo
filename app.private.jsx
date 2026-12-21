@@ -1782,13 +1782,14 @@ function App() {
         </section>
       ) : (
       <>
+      {!result && (
       <section className="upload-card">
         <header className="upload-card-heading">
-          <h1>{result ? "Dataset uploaded" : "Upload Your Dataset"}</h1>
+          <h1>Upload Your Dataset</h1>
           <p>Drag and drop or browse to select your file</p>
         </header>
         <div
-          className={`dropzone${isDragging ? " is-dragging" : ""}${result ? " has-file" : ""}`}
+          className={`dropzone${isDragging ? " is-dragging" : ""}`}
           onDragOver={(event) => {
             event.preventDefault();
             setIsDragging(true);
@@ -1824,15 +1825,11 @@ function App() {
                 <path d="M14 4v4h4M9 12h6M9 15h6M9 18h3" />
               </svg>
             </div>
-            <strong>{result ? fileName : "Drop your file here or click to browse"}</strong>
+            <strong>Drop your file here or click to browse</strong>
             <span>Supported formats: CSV, XLSX, XLS</span>
             <span>Maximum file size: 50 MB</span>
-            <span className={`upload-status${result ? " is-success" : ""}`} role="status">
-              {result
-                ? "✓ File uploaded successfully"
-                : isProcessing
-                  ? "Processing your file…"
-                  : "Select a file to get started"}
+            <span className="upload-status" role="status">
+              {isProcessing ? "Processing your file…" : "Select a file to get started"}
             </span>
           </div>
         </div>
@@ -1858,59 +1855,11 @@ function App() {
           </p>
         )}
       </section>
+      )}
 
       {result && (
         <section className="results-section">
-          <div className="results-heading">
-            <div>
-              <div className="eyebrow">
-                <span className="status-dot"></span> PREVIEW READY
-              </div>
-              <h2>{result.rows.length} names formatted</h2>
-              <p className="file-meta">
-                ◫ {fileName} <span>·</span> Sheet: {result.sheetName}
-              </p>
-            </div>
-            <div className="actions">
-              <button className="secondary-button" onClick={resetFile}>
-                Reset file
-              </button>
-              <button
-                className="secondary-button"
-                onClick={() => {
-                  setResult(null);
-                  setFileName("");
-                  setQuery("");
-                  setPage(1);
-                  setSelectedRows([]);
-                  setCompanyDeployment("");
-                  setCompanyHistoryStatus("");
-                  setCompanyHistoryStatusIsError(false);
-                  setAgents([""]);
-                }}
-              >
-                Upload another
-              </button>
-              <button
-                className="secondary-button"
-                disabled={!selectedRows.length || !templateReady}
-                onClick={downloadSelected}
-              >
-                ↓ Selected ({selectedRows.length})
-              </button>
-              <button
-                className="formatted-button"
-                disabled={!templateReady}
-                onClick={downloadFormatted}
-              >
-                ↓ Download
-              </button>
-            </div>
-          </div>
           <div className="preview-toolbar">
-            <div className="preview-title">
-              <span className="table-icon">▤</span> PAYOR NAME PREVIEW
-            </div>
             <div className="preview-inputs">
               <div className="company-history-field">
                 <label className="company-field">
@@ -2016,66 +1965,83 @@ function App() {
                 ))}
               </datalist>
             </div>
-            <div className="preview-tools">
+            <div className="preview-actions">
               <button
-                className="join-all-button"
+                className="secondary-button"
                 type="button"
-                title="Move the complete middle name into the first name for every row"
-                onClick={joinAllMiddleWithFirst}
+                onClick={() => {
+                  setResult(null);
+                  setFileName("");
+                  setQuery("");
+                  setPage(1);
+                  setSelectedRows([]);
+                  setCompanyDeployment("");
+                  setCompanyHistoryStatus("");
+                  setCompanyHistoryStatusIsError(false);
+                  setAgents([""]);
+                }}
               >
-                ALL
+                Upload Another
               </button>
               <button
-                className="join-all-button"
+                className="secondary-button"
                 type="button"
-                title="Download only selected rows"
+                onClick={resetFile}
+              >
+                Reset File
+              </button>
+              <button
+                className="secondary-button"
+                type="button"
                 disabled={!selectedRows.length || !templateReady}
                 onClick={downloadSelected}
               >
-                ↓ {selectedRows.length}
+                ↓ Selected ({selectedRows.length})
               </button>
-              <label className="search-box">
-                ⌕
-                <input
-                  value={query}
-                  onChange={(event) => {
-                    setQuery(event.target.value);
-                    setPage(1);
-                  }}
-                  placeholder="Search payor names…"
-                />
-              </label>
+              <button
+                className="formatted-button"
+                type="button"
+                disabled={!templateReady}
+                onClick={downloadFormatted}
+              >
+                ↓ Download
+              </button>
             </div>
           </div>
-          {visibleRows.length > 0 && (
-            <div className="pagination pagination-top">
-              <span>
-                Showing {(page - 1) * pageSize + 1}–
-                {Math.min(page * pageSize, visibleRows.length)} of{" "}
-                {visibleRows.length}
-              </span>
+          <div className="preview-card">
+            <div className="preview-card-heading">
+              <span className="preview-card-icon" aria-hidden="true">▤</span>
               <div>
+                <h2>Payor Name Preview</h2>
+                <p>
+                  First {pageRows.length} rows of{" "}
+                  {result.rows.length.toLocaleString()} total records
+                  <span> · {fileName} · {result.sheetName}</span>
+                </p>
+              </div>
+              <div className="preview-tools">
                 <button
-                  className="pagination-button"
-                  disabled={page === 1}
-                  onClick={() => setPage((current) => current - 1)}
+                  className="join-all-button"
+                  type="button"
+                  title="Move the complete middle name into the first name for every row"
+                  onClick={joinAllMiddleWithFirst}
                 >
-                  Previous
+                  ALL
                 </button>
-                <strong>
-                  Page {page} of {pageCount}
-                </strong>
-                <button
-                  className="pagination-button"
-                  disabled={page === pageCount}
-                  onClick={() => setPage((current) => current + 1)}
-                >
-                  Next
-                </button>
+                <label className="search-box">
+                  ⌕
+                  <input
+                    value={query}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setPage(1);
+                    }}
+                    placeholder="Search payor names…"
+                  />
+                </label>
               </div>
             </div>
-          )}
-          <div className="table-wrap">
+            <div className="table-wrap">
             <table>
               <thead>
                 <tr>
@@ -2230,6 +2196,7 @@ function App() {
           {!visibleRows.length && (
             <div className="empty-state">No names match “{query}”.</div>
           )}
+          </div>
         </section>
       )}
       </>
