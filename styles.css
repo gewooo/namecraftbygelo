@@ -1624,7 +1624,7 @@ footer span:first-child {
 .preview-actions-table-wrap {
   max-height: 65vh;
   overflow: auto;
-  padding-bottom: 15px;
+  padding-bottom: 22px;
 }
 .preview-actions-table-wrap table {
   width: 100%;
@@ -1649,6 +1649,10 @@ footer span:first-child {
   border-top: 1px solid #edf0f4;
   text-align: center;
   white-space: nowrap;
+}
+.preview-card .table-wrap tbody tr,
+.preview-actions-table-wrap tbody tr {
+  height: 50px;
 }
 .preview-row-action-buttons {
   display: flex;
