@@ -20,7 +20,7 @@ body.dark-page {
   background: #101b22;
 }
 .app-shell {
-  max-width: 1200px;
+  max-width: 1600px;
   margin: 0 auto;
   padding: 0 52px;
 }
@@ -993,7 +993,7 @@ footer span:first-child {
   --ink: #17233c;
   --muted: #78849a;
   --line: #e3e7ed;
-  max-width: 1200px;
+  max-width: 1600px;
 }
 .topbar {
   height: 86px;
