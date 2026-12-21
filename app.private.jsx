@@ -149,6 +149,23 @@ function headerKey(value) {
     .replace(/[^a-z0-9]/g, "");
 }
 
+function datasetTypeLabel(result) {
+  const headers = (result?.headers || []).map(headerKey);
+  const hasPayor = headers.some((header) => header.startsWith("payor"));
+  const hasMember = headers.some((header) => header.startsWith("member"));
+  const hasFullName = headers.some((header) =>
+    ["fullname", "name", "employeename"].includes(header),
+  );
+  const hasFirstAndLast =
+    headers.some((header) => header.endsWith("firstname")) &&
+    headers.some((header) => header.endsWith("lastname"));
+
+  if ((hasPayor && hasMember) || (!hasFullName && !hasFirstAndLast)) {
+    return "Mixed Data";
+  }
+  return "Name Data";
+}
+
 function nameKey(value) {
   return clean(value).toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ");
 }
@@ -819,6 +836,7 @@ function App() {
   const templateBytesRef = useRef(null);
   const historySignInRequestedRef = useRef(false);
   const [fileName, setFileName] = useState("");
+  const [isProcessing, setIsProcessing] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [isDragging, setIsDragging] = useState(false);
@@ -1034,6 +1052,10 @@ function App() {
   const processFile = (file) => {
     if (!file) return;
     setError("");
+    if (file.size > 50 * 1024 * 1024) {
+      setError("Maximum file size is 50 MB.");
+      return;
+    }
     if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
       setError("Please upload an Excel workbook (.xlsx or .xls) or CSV file.");
       return;
@@ -1047,9 +1069,21 @@ function App() {
       }
     });
     setFileName(file.name);
+    setIsProcessing(true);
     setPage(1);
     setSelectedRows([]);
-    readWorkbook(file, trainingData, setResult, setError);
+    readWorkbook(
+      file,
+      trainingData,
+      (workbookResult) => {
+        setResult(workbookResult);
+        setIsProcessing(false);
+      },
+      (message) => {
+        setError(message);
+        setIsProcessing(false);
+      },
+    );
   };
 
   const visibleRows =
@@ -1604,17 +1638,56 @@ function App() {
         </aside>
       )}
       <nav className="topbar">
+        <button
+          className="header-brand"
+          type="button"
+          onClick={() => {
+            historySignInRequestedRef.current = false;
+            setShowAnalytics(false);
+          }}
+        >
+          <img src="./Files/Giggling%20Platypus.png" alt="" />
+          <span>formatter</span>
+        </button>
+        <div className="topbar-nav" role="tablist" aria-label="Main navigation">
+          <button
+            className={`nav-tab${!showAnalytics ? " is-active" : ""}`}
+            type="button"
+            role="tab"
+            aria-selected={!showAnalytics}
+            onClick={() => {
+              historySignInRequestedRef.current = false;
+              setShowAnalytics(false);
+            }}
+          >
+            For Encoding
+          </button>
+          <button
+            className={`nav-tab${showAnalytics ? " is-active" : ""}`}
+            type="button"
+            role="tab"
+            aria-selected={showAnalytics}
+            onClick={() => {
+              if (!showAnalytics) openAnalytics();
+            }}
+          >
+            Dashboard
+          </button>
+        </div>
         <div className="topbar-actions">
           <button
             className="theme-toggle"
             type="button"
+            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
             onClick={() => setDarkMode((current) => !current)}
           >
-            {darkMode ? "☀ LIGHT" : "☾ DARK"}
+            {darkMode ? "☀" : "☾"}
           </button>
-          <button className="theme-toggle" type="button" onClick={openAnalytics}>
-            {showAnalytics ? "FORMATTER" : "SEE ANALYTICS"}
-          </button>
+          <img
+            className="topbar-avatar"
+            src="./Files/Giggling%20Platypus.png"
+            alt="Giggling Platypus"
+          />
         </div>
       </nav>
       {(error || templateError) && (
@@ -1709,83 +1782,82 @@ function App() {
         </section>
       ) : (
       <>
-      <section className="hero">
-        <div className="eyebrow">
-          <span className="status-dot"></span> {trainingStatus.toUpperCase()}
-        </div>
-        <h1>
-          For Encoding
-        </h1>
-        <p>
-          Drop in your Excel list. Separate, clean, and format every name
-          into a consistent, download-ready file.
-        </p>
-        {!result && (
-          <div
-            className={`dropzone ${isDragging ? "is-dragging" : ""}`}
-            onDragOver={(event) => {
+      <section className="upload-card">
+        <header className="upload-card-heading">
+          <h1>{result ? "Dataset uploaded" : "Upload Your Dataset"}</h1>
+          <p>Drag and drop or browse to select your file</p>
+        </header>
+        <div
+          className={`dropzone${isDragging ? " is-dragging" : ""}${result ? " has-file" : ""}`}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={() => setIsDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setIsDragging(false);
+            processFile(event.dataTransfer.files[0]);
+          }}
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
               event.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={(event) => {
-              event.preventDefault();
-              setIsDragging(false);
-              processFile(event.dataTransfer.files[0]);
-            }}
-            onClick={() => inputRef.current?.click()}
-          >
-            <div className="upload-icon">↑</div>
-            <div>
-              <strong>Drop your Excel file here</strong>
-              <span>or click to browse from your computer</span>
+              inputRef.current?.click();
+            }
+          }}
+          role="button"
+          tabIndex={0}
+          aria-label="Upload a CSV or Excel file"
+        >
+          <input
+            ref={inputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            onClick={(event) => event.stopPropagation()}
+            onChange={(event) => processFile(event.target.files[0])}
+          />
+          <div className="upload-content">
+            <div className="upload-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" />
+                <path d="M14 4v4h4M9 12h6M9 15h6M9 18h3" />
+              </svg>
             </div>
-            <button className="browse-button" type="button">
-              Browse files
-            </button>
-            <input
-              ref={inputRef}
-              type="file"
-              accept=".xlsx,.xls,.csv"
-              onChange={(event) => processFile(event.target.files[0])}
-            />
+            <strong>{result ? fileName : "Drop your file here or click to browse"}</strong>
+            <span>Supported formats: CSV, XLSX, XLS</span>
+            <span>Maximum file size: 50 MB</span>
+            <span className={`upload-status${result ? " is-success" : ""}`} role="status">
+              {result
+                ? "✓ File uploaded successfully"
+                : isProcessing
+                  ? "Processing your file…"
+                  : "Select a file to get started"}
+            </span>
           </div>
-        )}
-        {fileName && !result && (
-          <div className="file-pill">
-            ◫ {fileName}
-            <span>Reading workbook…</span>
-          </div>
+        </div>
+        <div className="dataset-status">
+          <span className="dataset-status-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M7 3.75h7l4 4v12.5H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" />
+              <path d="M14 4v4h4M9 12h6M9 15h6" />
+            </svg>
+          </span>
+          <span>
+            <strong>Dataset Type Detected</strong>
+            <small>
+              {result
+                ? `Detected as: ${datasetTypeLabel(result)}`
+                : "Upload a file to identify its data format"}
+            </small>
+          </span>
+        </div>
+        {!templateReady && !templateError && (
+          <p className="template-loading" role="status">
+            Preparing the download template…
+          </p>
         )}
       </section>
-
-      {!result && (
-        <section className="training-section">
-          <div className="section-label">HOW IT FORMATS</div>
-          <div className="training-card">
-            <div className="training-copy">
-              <h2>Reference dataset loaded.</h2>
-              <p>
-                The formatter checks dataset.json first for known Payor Name
-                patterns, then uses the parser for names not found in the
-                dataset.
-              </p>
-            </div>
-            <div className="example-list">
-              {mockupTrainingExamples.map((example) => (
-                <div className="example-row" key={example[0]}>
-                  <span>{example[0]}</span>
-                  <b>→</b>
-                  <strong>
-                    {example[1]}, {example[2]}
-                    {example[3] ? ` ${example[3]}` : ""}
-                  </strong>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
 
       {result && (
         <section className="results-section">

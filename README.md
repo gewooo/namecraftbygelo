@@ -3,7 +3,7 @@
 A browser-only React app for turning Excel name lists into the 19-column IMS Main Encoding template.
 
 
-Use `See analytics` to sign in and review private website visits, uploads, downloads, formatted row counts, and seven-day activity. Event collection remains anonymous; only authenticated users can read the analytics table.
+Use `Dashboard` to sign in and review private website visits, uploads, downloads, formatted row counts, and seven-day activity. Event collection remains anonymous; only authenticated users can read the analytics table.
 
 ## Supabase analytics
 
@@ -18,6 +18,7 @@ Run a local web server from this folder (for example, `npx serve .`) and open th
 ## Supported input
 
 - `.xlsx`, `.xls`, and `.csv` files
+- Maximum upload size: 50 MB
 - A full-name column such as `Full Name`, `Name`, or `Full name seen in document`
 - A single `Payor Name` column, including the format used by the supplied collection workbook
 - Separate `First Name`, `Middle Name`, and `Last Name` columns, including the `Member ...` and `Payor ...` headers used in the provided template
