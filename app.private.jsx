@@ -1096,6 +1096,18 @@ function App() {
   const pageSize = 50;
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize));
   const pageRows = visibleRows.slice((page - 1) * pageSize, page * pageSize);
+  const previewTableRef = useRef(null);
+  const previewActionsRef = useRef(null);
+  useEffect(() => {
+    if (previewTableRef.current) previewTableRef.current.scrollTop = 0;
+    if (previewActionsRef.current) previewActionsRef.current.scrollTop = 0;
+  }, [page, query, visibleRows.length]);
+  const syncPreviewScroll = (event, targetRef) => {
+    const target = targetRef.current;
+    if (target && target.scrollTop !== event.currentTarget.scrollTop) {
+      target.scrollTop = event.currentTarget.scrollTop;
+    }
+  };
   const updateRow = (id, field, value) => {
     setResult((current) =>
       current
@@ -2008,194 +2020,235 @@ function App() {
               </button>
             </div>
           </div>
-          <div className="preview-card">
-            <div className="preview-card-heading">
-              <span className="preview-card-icon" aria-hidden="true">▤</span>
-              <div>
-                <h2>Payor Name Preview</h2>
-                <p>
-                  First {pageRows.length} rows of{" "}
-                  {result.rows.length.toLocaleString()} total records
-                  <span> · {fileName} · {result.sheetName}</span>
-                </p>
-              </div>
-              <div className="preview-tools">
-                <button
-                  className="join-all-button"
-                  type="button"
-                  title="Move the complete middle name into the first name for every row"
-                  onClick={joinAllMiddleWithFirst}
-                >
-                  ALL
-                </button>
-                <label className="search-box">
-                  ⌕
-                  <input
-                    value={query}
-                    onChange={(event) => {
-                      setQuery(event.target.value);
-                      setPage(1);
-                    }}
-                    placeholder="Search payor names…"
-                  />
-                </label>
-              </div>
-            </div>
-            <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>
+          <div
+            className={`preview-layout${pageRows.length ? "" : " has-no-actions"}`}
+          >
+            <div className="preview-card">
+              <div className="preview-card-heading">
+                <span className="preview-card-icon" aria-hidden="true">▤</span>
+                <div>
+                  <h2>Payor Name Preview</h2>
+                  <p>
+                    First {pageRows.length} rows of{" "}
+                    {result.rows.length.toLocaleString()} total records
+                    <span> · {fileName} · {result.sheetName}</span>
+                  </p>
+                </div>
+                <div className="preview-tools">
+                  <button
+                    className="join-all-button"
+                    type="button"
+                    title="Move the complete middle name into the first name for every row"
+                    onClick={joinAllMiddleWithFirst}
+                  >
+                    ALL
+                  </button>
+                  <label className="search-box">
+                    ⌕
                     <input
-                      type="checkbox"
-                      checked={
-                        pageRows.length > 0 &&
-                        pageRows.every((row) => selectedRows.includes(row.id))
-                      }
-                      onChange={togglePageSelection}
-                      aria-label="Select all rows on this page"
+                      value={query}
+                      onChange={(event) => {
+                        setQuery(event.target.value);
+                        setPage(1);
+                      }}
+                      placeholder="Search payor names…"
                     />
-                  </th>
-                  <th>#</th>
-                  <th>PAYOR NAME</th>
-                  <th>FIRST NAME</th>
-                  <th>MIDDLE NAME</th>
-                  <th>LAST NAME</th>
-                  <th>SUFFIX</th>
-                  <th>BIRTHDAY</th>
-                  <th>MEMBERSHIP FEE</th>
-                  <th>FORMATTED NAME</th>
-                  <th>ACTION</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <input
-                        type="checkbox"
-                        checked={selectedRows.includes(row.id)}
-                        onChange={() => toggleRowSelection(row.id)}
-                        aria-label={`Select row ${row.id}`}
-                      />
-                    </td>
-                    <td className="row-number">
-                      {String(row.id).padStart(2, "0")}
-                    </td>
-                    <td className="muted">{row.source || "—"}</td>
-                    <td>
-                      <input
-                        className="name-edit"
-                        value={row.first}
-                        onChange={(event) =>
-                          updateRow(row.id, "first", event.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="name-edit"
-                        value={row.middle}
-                        onChange={(event) =>
-                          updateRow(row.id, "middle", event.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="name-edit"
-                        value={row.last}
-                        onChange={(event) =>
-                          updateRow(row.id, "last", event.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="name-edit suffix-edit"
-                        value={row.suffix}
-                        onChange={(event) =>
-                          updateRow(row.id, "suffix", event.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        className="name-edit birthday-edit"
-                        type="date"
-                        value={dateInputValue(row.birthDate)}
-                        onChange={(event) =>
-                          updateRow(row.id, "birthDate", event.target.value)
-                        }
-                        aria-label={`Birthday for row ${row.id}`}
-                      />
-                    </td>
-                    <td className="fee-value">{row.membershipFee || "—"}</td>
-                    <td className="formatted">
-                      {row.formatted || "Needs review"}
-                    </td>
-                    <td>
-                      <button
-                        className="join-button join-first-word-button"
-                        type="button"
-                        title="Move only the first word of the middle name into the first name for this row"
-                        disabled={!row.middle}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          joinFirstMiddleWordWithFirst(row.id);
-                        }}
-                      >
-                        ←
-                      </button>
-                      <button
-                        className="join-button move-first-to-middle-button"
-                        type="button"
-                        title="Move the last word of the first name into the beginning of the middle name for this row"
-                        disabled={!row.first || !row.first.includes(" ")}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          moveLastFirstWordToMiddle(row.id);
-                        }}
-                      >
-                        →
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {visibleRows.length > 0 && (
-            <div className="pagination">
-              <span>
-                Showing {(page - 1) * pageSize + 1}–
-                {Math.min(page * pageSize, visibleRows.length)} of{" "}
-                {visibleRows.length}
-              </span>
-              <div>
-                <button
-                  className="pagination-button"
-                  disabled={page === 1}
-                  onClick={() => setPage((current) => current - 1)}
-                >
-                  Previous
-                </button>
-                <strong>
-                  Page {page} of {pageCount}
-                </strong>
-                <button
-                  className="pagination-button"
-                  disabled={page === pageCount}
-                  onClick={() => setPage((current) => current + 1)}
-                >
-                  Next
-                </button>
+                  </label>
+                </div>
               </div>
+              <div
+                className="table-wrap"
+                ref={previewTableRef}
+                onScroll={(event) =>
+                  syncPreviewScroll(event, previewActionsRef)
+                }
+              >
+                <table>
+                  <thead>
+                    <tr>
+                      <th>
+                        <input
+                          type="checkbox"
+                          checked={
+                            pageRows.length > 0 &&
+                            pageRows.every((row) =>
+                              selectedRows.includes(row.id),
+                            )
+                          }
+                          onChange={togglePageSelection}
+                          aria-label="Select all rows on this page"
+                        />
+                      </th>
+                      <th>#</th>
+                      <th>PAYOR NAME</th>
+                      <th>FIRST NAME</th>
+                      <th>MIDDLE NAME</th>
+                      <th>LAST NAME</th>
+                      <th>SUFFIX</th>
+                      <th>BIRTHDAY</th>
+                      <th>MEMBERSHIP FEE</th>
+                      <th>FORMATTED NAME</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageRows.map((row) => (
+                      <tr key={row.id}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={selectedRows.includes(row.id)}
+                            onChange={() => toggleRowSelection(row.id)}
+                            aria-label={`Select row ${row.id}`}
+                          />
+                        </td>
+                        <td className="row-number">
+                          {String(row.id).padStart(2, "0")}
+                        </td>
+                        <td className="muted">{row.source || "—"}</td>
+                        <td>
+                          <input
+                            className="name-edit"
+                            value={row.first}
+                            onChange={(event) =>
+                              updateRow(row.id, "first", event.target.value)
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="name-edit"
+                            value={row.middle}
+                            onChange={(event) =>
+                              updateRow(row.id, "middle", event.target.value)
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="name-edit"
+                            value={row.last}
+                            onChange={(event) =>
+                              updateRow(row.id, "last", event.target.value)
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="name-edit suffix-edit"
+                            value={row.suffix}
+                            onChange={(event) =>
+                              updateRow(row.id, "suffix", event.target.value)
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            className="name-edit birthday-edit"
+                            type="date"
+                            value={dateInputValue(row.birthDate)}
+                            onChange={(event) =>
+                              updateRow(row.id, "birthDate", event.target.value)
+                            }
+                            aria-label={`Birthday for row ${row.id}`}
+                          />
+                        </td>
+                        <td className="fee-value">
+                          {row.membershipFee || "—"}
+                        </td>
+                        <td className="formatted">
+                          {row.formatted || "Needs review"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {visibleRows.length > 0 && (
+                <div className="pagination">
+                  <span>
+                    Showing {(page - 1) * pageSize + 1}–
+                    {Math.min(page * pageSize, visibleRows.length)} of{" "}
+                    {visibleRows.length}
+                  </span>
+                  <div>
+                    <button
+                      className="pagination-button"
+                      disabled={page === 1}
+                      onClick={() => setPage((current) => current - 1)}
+                    >
+                      Previous
+                    </button>
+                    <strong>
+                      Page {page} of {pageCount}
+                    </strong>
+                    <button
+                      className="pagination-button"
+                      disabled={page === pageCount}
+                      onClick={() => setPage((current) => current + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+              {!visibleRows.length && (
+                <div className="empty-state">No names match “{query}”.</div>
+              )}
             </div>
-          )}
-          {!visibleRows.length && (
-            <div className="empty-state">No names match “{query}”.</div>
-          )}
+            {pageRows.length > 0 && (
+              <aside className="preview-actions-panel">
+                <div className="preview-actions-heading">
+                  <h2>Row Actions</h2>
+                  <p>Adjust names</p>
+                </div>
+                <div
+                  className="preview-actions-table-wrap"
+                  ref={previewActionsRef}
+                  onScroll={(event) =>
+                    syncPreviewScroll(event, previewTableRef)
+                  }
+                >
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>ACTION</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pageRows.map((row) => (
+                        <tr key={row.id}>
+                          <td>
+                            <button
+                              className="join-button join-first-word-button"
+                              type="button"
+                              title="Move only the first word of the middle name into the first name for this row"
+                              disabled={!row.middle}
+                              onClick={() =>
+                                joinFirstMiddleWordWithFirst(row.id)
+                              }
+                              aria-label={`Move first middle-name word to first name for row ${row.id}`}
+                            >
+                              ←
+                            </button>
+                            <button
+                              className="join-button move-first-to-middle-button"
+                              type="button"
+                              title="Move the last word of the first name into the beginning of the middle name for this row"
+                              disabled={!row.first || !row.first.includes(" ")}
+                              onClick={() => moveLastFirstWordToMiddle(row.id)}
+                              aria-label={`Move last first-name word to middle name for row ${row.id}`}
+                            >
+                              →
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="preview-actions-footer" aria-hidden="true" />
+              </aside>
+            )}
           </div>
         </section>
       )}
