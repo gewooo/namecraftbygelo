@@ -1123,6 +1123,8 @@ function App() {
         : current,
     );
   };
+  const updateNameRow = (id, field, value) =>
+    updateRow(id, field, value.replace(/[\r\n]+/g, " "));
   const joinMiddleWithFirst = (id) => {
     setResult((current) =>
       current
@@ -2123,30 +2125,36 @@ function App() {
                         </td>
                         <td className="muted">{row.source || "—"}</td>
                         <td>
-                          <input
-                            className="name-edit"
+                          <textarea
+                            className="name-edit multiline-name-edit"
+                            rows={2}
                             value={row.first}
                             onChange={(event) =>
-                              updateRow(row.id, "first", event.target.value)
+                              updateNameRow(row.id, "first", event.target.value)
                             }
+                            aria-label={`First name for row ${row.id}`}
                           />
                         </td>
                         <td>
-                          <input
-                            className="name-edit"
+                          <textarea
+                            className="name-edit multiline-name-edit"
+                            rows={2}
                             value={row.middle}
                             onChange={(event) =>
-                              updateRow(row.id, "middle", event.target.value)
+                              updateNameRow(row.id, "middle", event.target.value)
                             }
+                            aria-label={`Middle name for row ${row.id}`}
                           />
                         </td>
                         <td>
-                          <input
-                            className="name-edit"
+                          <textarea
+                            className="name-edit multiline-name-edit"
+                            rows={2}
                             value={row.last}
                             onChange={(event) =>
-                              updateRow(row.id, "last", event.target.value)
+                              updateNameRow(row.id, "last", event.target.value)
                             }
+                            aria-label={`Last name for row ${row.id}`}
                           />
                         </td>
                         <td>

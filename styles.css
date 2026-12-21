@@ -1429,7 +1429,7 @@ footer span:first-child {
 .preview-card .table-wrap table {
   width: 100%;
   min-width: 1280px;
-  table-layout: auto;
+  table-layout: fixed;
 }
 .preview-card .table-wrap th {
   padding: 12px 10px;
@@ -1445,7 +1445,8 @@ footer span:first-child {
   border-top-color: #edf0f4;
   color: #36445a;
   font-size: 11px;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .preview-card .table-wrap tr:hover td {
   background: #f8fbff;
@@ -1454,6 +1455,16 @@ footer span:first-child {
   min-width: 105px;
   padding: 5px 6px;
   font-size: 11px;
+}
+.preview-card .table-wrap .multiline-name-edit {
+  display: block;
+  min-height: 36px;
+  padding: 4px 6px;
+  line-height: 1.3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  resize: none;
 }
 .preview-card .table-wrap .formatted {
   color: #327df4;
