@@ -1590,13 +1590,16 @@ footer span:first-child {
 }
 .preview-layout .preview-card {
   grid-column: 2;
+  grid-row: 1;
   min-width: 0;
 }
 .preview-layout.has-no-actions .preview-card {
   grid-column: 1;
+  grid-row: 1;
 }
 .preview-actions-panel {
   grid-column: 1;
+  grid-row: 1;
 }
 .preview-layout .preview-card .table-wrap table {
   min-width: 1194px;
@@ -1715,9 +1718,13 @@ footer span:first-child {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
-  .preview-layout .preview-card,
+  .preview-layout .preview-card {
+    grid-column: 1;
+    grid-row: 1;
+  }
   .preview-layout .preview-actions-panel {
     grid-column: 1;
+    grid-row: 2;
   }
 }
 .agent-inputs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.agent-field{flex:0 1 auto}.agent-control{display:flex;align-items:center;gap:4px}.add-agent-button{width:28px;height:28px;border:1px solid #4f9d7d;border-radius:6px;background:#e1f9ee;color:#227755;font:700 20px/1 "DM Sans";cursor:pointer}.add-agent-button:hover{background:#c9f5df}.dark-mode .add-agent-button{background:#1d4035;border-color:#4f9d7d;color:#9be5c0}@media(max-width:900px){.agent-inputs{width:100%}}@media(max-width:700px){.agent-inputs{display:block}.agent-field{display:block}.agent-field+.agent-field{margin-top:8px}.agent-control input{width:calc(100% - 32px)}}
