@@ -1580,6 +1580,9 @@ footer span:first-child {
   }
 }
 .preview-layout {
+  width: 100%;
+  max-width: 1200px;
+  margin: 0 auto;
   min-width: 0;
 }
 .preview-card .table-wrap table {
