@@ -1650,11 +1650,22 @@ footer span:first-child {
   text-align: center;
   white-space: nowrap;
 }
+.preview-row-action-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
 .preview-actions-table-wrap .join-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 30px;
   min-width: 30px;
-  margin: 2px 1px;
-  padding: 4px 3px;
+  height: 26px;
+  min-height: 26px;
+  margin: 0;
+  padding: 3px;
 }
 .preview-actions-footer {
   height: 57px;

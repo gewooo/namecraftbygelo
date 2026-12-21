@@ -2218,28 +2218,32 @@ function App() {
                       {pageRows.map((row) => (
                         <tr key={row.id}>
                           <td>
-                            <button
-                              className="join-button join-first-word-button"
-                              type="button"
-                              title="Move only the first word of the middle name into the first name for this row"
-                              disabled={!row.middle}
-                              onClick={() =>
-                                joinFirstMiddleWordWithFirst(row.id)
-                              }
-                              aria-label={`Move first middle-name word to first name for row ${row.id}`}
-                            >
-                              ←
-                            </button>
-                            <button
-                              className="join-button move-first-to-middle-button"
-                              type="button"
-                              title="Move the last word of the first name into the beginning of the middle name for this row"
-                              disabled={!row.first || !row.first.includes(" ")}
-                              onClick={() => moveLastFirstWordToMiddle(row.id)}
-                              aria-label={`Move last first-name word to middle name for row ${row.id}`}
-                            >
-                              →
-                            </button>
+                            <div className="preview-row-action-buttons">
+                              <button
+                                className="join-button join-first-word-button"
+                                type="button"
+                                title="Move only the first word of the middle name into the first name for this row"
+                                disabled={!row.middle}
+                                onClick={() =>
+                                  joinFirstMiddleWordWithFirst(row.id)
+                                }
+                                aria-label={`Move first middle-name word to first name for row ${row.id}`}
+                              >
+                                ←
+                              </button>
+                              <button
+                                className="join-button move-first-to-middle-button"
+                                type="button"
+                                title="Move the last word of the first name into the beginning of the middle name for this row"
+                                disabled={!row.first || !row.first.includes(" ")}
+                                onClick={() =>
+                                  moveLastFirstWordToMiddle(row.id)
+                                }
+                                aria-label={`Move last first-name word to middle name for row ${row.id}`}
+                              >
+                                →
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
