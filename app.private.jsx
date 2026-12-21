@@ -1097,17 +1097,9 @@ function App() {
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize));
   const pageRows = visibleRows.slice((page - 1) * pageSize, page * pageSize);
   const previewTableRef = useRef(null);
-  const previewActionsRef = useRef(null);
   useEffect(() => {
     if (previewTableRef.current) previewTableRef.current.scrollTop = 0;
-    if (previewActionsRef.current) previewActionsRef.current.scrollTop = 0;
   }, [page, query, visibleRows.length]);
-  const syncPreviewScroll = (event, targetRef) => {
-    const target = targetRef.current;
-    if (target && target.scrollTop !== event.currentTarget.scrollTop) {
-      target.scrollTop = event.currentTarget.scrollTop;
-    }
-  };
   const updateRow = (id, field, value) => {
     setResult((current) =>
       current
@@ -1188,13 +1180,13 @@ function App() {
         : current,
     );
   };
-  const joinFirstMiddleWordWithFirst = (id) => {
+  const moveSelectedMiddleWordToFirst = () => {
     setResult((current) =>
       current
         ? {
             ...current,
             rows: current.rows.map((row) => {
-              if (row.id !== id || !row.middle) return row;
+              if (!selectedRows.includes(row.id) || !row.middle) return row;
               const [firstMiddleWord, ...remainingMiddleWords] = clean(
                 row.middle,
               ).split(" ");
@@ -1213,13 +1205,13 @@ function App() {
         : current,
     );
   };
-  const moveLastFirstWordToMiddle = (id) => {
+  const moveSelectedLastFirstWordToMiddle = () => {
     setResult((current) =>
       current
         ? {
             ...current,
             rows: current.rows.map((row) => {
-              if (row.id !== id || !row.first) return row;
+              if (!selectedRows.includes(row.id) || !row.first) return row;
               const firstWords = clean(row.first).split(" ");
               if (firstWords.length < 2) return row;
               const lastFirstWord = firstWords.pop();
@@ -2020,9 +2012,7 @@ function App() {
               </button>
             </div>
           </div>
-          <div
-            className={`preview-layout${pageRows.length ? "" : " has-no-actions"}`}
-          >
+          <div className="preview-layout">
             <div className="preview-card">
               <div className="preview-card-heading">
                 <span className="preview-card-icon" aria-hidden="true">▤</span>
@@ -2056,12 +2046,39 @@ function App() {
                   </label>
                 </div>
               </div>
+              <div className="row-actions-toolbar">
+                <div className="row-actions-copy">
+                  <strong>Row Actions</strong>
+                  <span>
+                    {selectedRows.length
+                      ? `${selectedRows.length} row${selectedRows.length === 1 ? "" : "s"} selected`
+                      : "Select rows to enable"}
+                  </span>
+                </div>
+                <div className="row-actions-buttons">
+                  <button
+                    className="row-action-button"
+                    type="button"
+                    disabled={!selectedRows.length}
+                    title="Move the first word of each selected middle name into its first name"
+                    onClick={moveSelectedMiddleWordToFirst}
+                  >
+                    ← Middle to First
+                  </button>
+                  <button
+                    className="row-action-button"
+                    type="button"
+                    disabled={!selectedRows.length}
+                    title="Move the last word of each selected first name to its middle name"
+                    onClick={moveSelectedLastFirstWordToMiddle}
+                  >
+                    First to Middle →
+                  </button>
+                </div>
+              </div>
               <div
                 className="table-wrap"
                 ref={previewTableRef}
-                onScroll={(event) =>
-                  syncPreviewScroll(event, previewActionsRef)
-                }
               >
                 <table>
                   <thead>
@@ -2195,64 +2212,6 @@ function App() {
                 <div className="empty-state">No names match “{query}”.</div>
               )}
             </div>
-            {pageRows.length > 0 && (
-              <aside className="preview-actions-panel">
-                <div className="preview-actions-heading">
-                  <h2>Row Actions</h2>
-                  <p>Adjust names</p>
-                </div>
-                <div
-                  className="preview-actions-table-wrap"
-                  ref={previewActionsRef}
-                  onScroll={(event) =>
-                    syncPreviewScroll(event, previewTableRef)
-                  }
-                >
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>ACTION</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {pageRows.map((row) => (
-                        <tr key={row.id}>
-                          <td>
-                            <div className="preview-row-action-buttons">
-                              <button
-                                className="join-button join-first-word-button"
-                                type="button"
-                                title="Move only the first word of the middle name into the first name for this row"
-                                disabled={!row.middle}
-                                onClick={() =>
-                                  joinFirstMiddleWordWithFirst(row.id)
-                                }
-                                aria-label={`Move first middle-name word to first name for row ${row.id}`}
-                              >
-                                ←
-                              </button>
-                              <button
-                                className="join-button move-first-to-middle-button"
-                                type="button"
-                                title="Move the last word of the first name into the beginning of the middle name for this row"
-                                disabled={!row.first || !row.first.includes(" ")}
-                                onClick={() =>
-                                  moveLastFirstWordToMiddle(row.id)
-                                }
-                                aria-label={`Move last first-name word to middle name for row ${row.id}`}
-                              >
-                                →
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="preview-actions-footer" aria-hidden="true" />
-              </aside>
-            )}
           </div>
         </section>
       )}
