@@ -1622,7 +1622,19 @@ function App() {
             setShowAnalytics(false);
           }}
         >
-          <img src="./Files/Giggling%20Platypus.png" alt="" />
+          <svg className="formatter-mark" viewBox="0 0 32 32" aria-hidden="true">
+            <path
+              d="M16 1.5a14.5 14.5 0 0 0-12.5 21.9L2 30l7.1-1.8A14.5 14.5 0 1 0 16 1.5Z"
+              fill="currentColor"
+            />
+            <path
+              d="M9.5 14.5a7 7 0 0 0 13 0"
+              fill="none"
+              stroke="#fff"
+              strokeLinecap="round"
+              strokeWidth="2"
+            />
+          </svg>
           <span>formatter</span>
         </button>
         <div className="topbar-nav" role="tablist" aria-label="Main navigation">
@@ -1659,11 +1671,30 @@ function App() {
           >
             {darkMode ? "☀" : "☾"}
           </button>
-          <img
+          <svg
             className="topbar-avatar"
-            src="./Files/Giggling%20Platypus.png"
-            alt="Giggling Platypus"
-          />
+            viewBox="0 0 40 40"
+            role="img"
+            aria-label="Formatter mascot"
+          >
+            <circle cx="20" cy="20" r="19" fill="#e5f7ff" />
+            <path
+              d="M9 18a11 11 0 0 1 22 0v7H9z"
+              fill="#55bce8"
+            />
+            <rect x="10" y="17" width="20" height="14" rx="7" fill="#b9eaff" />
+            <rect x="13" y="20" width="14" height="8" rx="4" fill="#fff" />
+            <circle cx="17" cy="24" r="1.2" fill="#2676f8" />
+            <circle cx="23" cy="24" r="1.2" fill="#2676f8" />
+            <path
+              d="M17 27c1.6 1.2 4.4 1.2 6 0"
+              fill="none"
+              stroke="#2676f8"
+              strokeLinecap="round"
+              strokeWidth="1.2"
+            />
+            <path d="M20 7v3m-2-4 2-2 2 2" fill="none" stroke="#2676f8" strokeWidth="1.5" />
+          </svg>
         </div>
       </nav>
       {(error || templateError) && (
@@ -1835,157 +1866,161 @@ function App() {
 
       {result && (
         <section className="results-section">
-          <div className="preview-toolbar">
-            <div className="preview-inputs">
-              <div className="company-history-field">
-                <label className="company-field">
-                  Company / Deployment
-                  <input
-                    list="company-deployment-history-options"
-                    value={companyDeployment}
-                    maxLength={200}
-                    onChange={(event) => {
-                      setCompanyDeployment(event.target.value);
-                      setCompanyHistoryStatus("");
-                      setCompanyHistoryStatusIsError(false);
-                      setCompanyHistorySearchError("");
-                    }}
-                    onFocus={() => setCompanyDeploymentFocused(true)}
-                    onBlur={() => setCompanyDeploymentFocused(false)}
-                    placeholder="Type company name"
-                  />
-                </label>
-                <datalist id="company-deployment-history-options">
-                  {companyDeploymentSuggestions.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
-                <div className="company-history-note">
-                  {!analyticsAccessToken && (
-                    <div className="company-history-actions">
-                      <button
-                        className="company-history-login"
-                        type="button"
-                        onClick={requestCompanyHistorySignIn}
-                      >
-                        Sign in to access history
-                      </button>
-                    </div>
-                  )}
-                  <small>
-                    {analyticsAccessToken
-                      ? "When you leave this field, the name is automatically saved and available to all signed-in users."
-                      : "Sign in to search saved names. Names entered while signed in are automatically saved for all signed-in users."}
-                  </small>
-                  {companyHistoryLoading && (
-                    <small role="status" aria-live="polite">
-                      Loading saved company names…
-                    </small>
-                  )}
-                  {companyHistorySearchError && (
-                    <small
-                      className="company-history-status is-error"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      {companyHistorySearchError}
-                    </small>
-                  )}
-                  {companyHistoryStatus && (
-                    <small
-                      className={
-                        companyHistoryStatusIsError
-                          ? "company-history-status is-error"
-                          : "company-history-status"
-                      }
-                      role="status"
-                      aria-live="polite"
-                    >
-                      {companyHistoryStatus}
-                    </small>
-                  )}
-                </div>
-              </div>
-              <div className="agent-inputs">
-                {agents.map((agentValue, index) => (
-                  <label className="company-field agent-field" key={`agent-${index}`}>
-                    Agent {index + 1}
-                    <span className="agent-control">
-                      <input
-                        list="agent-options"
-                        value={agentValue}
-                        onChange={(event) =>
-                          setAgents((current) => current.map((value, agentIndex) =>
-                            agentIndex === index ? event.target.value.toUpperCase() : value,
-                          ))
-                        }
-                        placeholder="Type agent name"
-                      />
-                      {index === agents.length - 1 && (
-                        <button
-                          className="add-agent-button"
-                          type="button"
-                          title="Add another agent"
-                          onClick={() => setAgents((current) => [...current, ""])}
-                        >
-                          +
-                        </button>
-                      )}
-                    </span>
-                  </label>
-                ))}
-              </div>
-              <datalist id="agent-options">
-                {agentOptions.map((option) => (
-                  <option key={option} value={option} />
-                ))}
-              </datalist>
-            </div>
-            <div className="preview-actions">
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={() => {
-                  setResult(null);
-                  setFileName("");
-                  setQuery("");
-                  setPage(1);
-                  setCompanyDeployment("");
-                  setCompanyHistoryStatus("");
-                  setCompanyHistoryStatusIsError(false);
-                  setAgents([""]);
-                }}
-              >
-                Upload Another
-              </button>
-              <button
-                className="secondary-button"
-                type="button"
-                onClick={resetFile}
-              >
-                Reset File
-              </button>
-              <button
-                className="formatted-button"
-                type="button"
-                disabled={!templateReady}
-                onClick={downloadFormatted}
-              >
-                ↓ Download
-              </button>
-            </div>
+          <div className="preview-actions">
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={() => {
+                setResult(null);
+                setFileName("");
+                setQuery("");
+                setPage(1);
+                setCompanyDeployment("");
+                setCompanyHistoryStatus("");
+                setCompanyHistoryStatusIsError(false);
+                setAgents([""]);
+              }}
+            >
+              Upload Another
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              onClick={resetFile}
+            >
+              Reset File
+            </button>
+            <button
+              className="formatted-button"
+              type="button"
+              disabled={!templateReady}
+              onClick={downloadFormatted}
+            >
+              ↓ Download
+            </button>
           </div>
           <div className="preview-layout">
             <div className="preview-card">
               <div className="preview-card-heading">
-                <span className="preview-card-icon" aria-hidden="true">▤</span>
-                <div>
-                  <h2>Payor Name Preview</h2>
-                  <p>
-                    First {pageRows.length} rows of{" "}
-                    {result.rows.length.toLocaleString()} total records
-                    <span> · {fileName} · {result.sheetName}</span>
-                  </p>
+                <div className="preview-heading-title">
+                  <span className="preview-card-icon" aria-hidden="true">▤</span>
+                  <div>
+                    <h2>Raw Dataset Preview</h2>
+                    <p>
+                      First {pageRows.length} rows of{" "}
+                      {result.rows.length.toLocaleString()} total records
+                      <span> · {fileName} · {result.sheetName}</span>
+                    </p>
+                  </div>
+                </div>
+                <div className="preview-inputs">
+                  <div className="company-history-field">
+                    <label className="company-field">
+                      <span className="company-field-heading">
+                        <span>Company / Deployment</span>
+                        {!analyticsAccessToken && (
+                          <button
+                            className="company-history-login"
+                            type="button"
+                            onClick={requestCompanyHistorySignIn}
+                          >
+                            Sign in
+                          </button>
+                        )}
+                      </span>
+                      <input
+                        list="company-deployment-history-options"
+                        value={companyDeployment}
+                        maxLength={200}
+                        onChange={(event) => {
+                          setCompanyDeployment(event.target.value);
+                          setCompanyHistoryStatus("");
+                          setCompanyHistoryStatusIsError(false);
+                          setCompanyHistorySearchError("");
+                        }}
+                        onFocus={() => setCompanyDeploymentFocused(true)}
+                        onBlur={() => setCompanyDeploymentFocused(false)}
+                        placeholder="Type company name"
+                      />
+                    </label>
+                    <datalist id="company-deployment-history-options">
+                      {companyDeploymentSuggestions.map((name) => (
+                        <option key={name} value={name} />
+                      ))}
+                    </datalist>
+                    <div className="company-history-note">
+                      {companyHistoryLoading && (
+                        <small role="status" aria-live="polite">
+                          Loading saved company names…
+                        </small>
+                      )}
+                      {companyHistorySearchError && (
+                        <small
+                          className="company-history-status is-error"
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {companyHistorySearchError}
+                        </small>
+                      )}
+                      {companyHistoryStatus && (
+                        <small
+                          className={
+                            companyHistoryStatusIsError
+                              ? "company-history-status is-error"
+                              : "company-history-status"
+                          }
+                          role="status"
+                          aria-live="polite"
+                        >
+                          {companyHistoryStatus}
+                        </small>
+                      )}
+                    </div>
+                  </div>
+                  <div className="agent-inputs">
+                    {agents.map((agentValue, index) => (
+                      <label
+                        className="company-field agent-field"
+                        key={`agent-${index}`}
+                      >
+                        Agent {index + 1}
+                        <span className="agent-control">
+                          <input
+                            list="agent-options"
+                            value={agentValue}
+                            onChange={(event) =>
+                              setAgents((current) =>
+                                current.map((value, agentIndex) =>
+                                  agentIndex === index
+                                    ? event.target.value.toUpperCase()
+                                    : value,
+                                ),
+                              )
+                            }
+                            placeholder="Type agent name"
+                          />
+                          {index === agents.length - 1 && (
+                            <button
+                              className="add-agent-button"
+                              type="button"
+                              title="Add another agent"
+                              onClick={() =>
+                                setAgents((current) => [...current, ""])
+                              }
+                            >
+                              +
+                            </button>
+                          )}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                  <datalist id="agent-options">
+                    {agentOptions.map((option) => (
+                      <option key={option} value={option} />
+                    ))}
+                  </datalist>
                 </div>
                 <div className="preview-tools">
                   <button
@@ -2017,15 +2052,15 @@ function App() {
                   <thead>
                     <tr>
                       <th>#</th>
-                      <th>PAYOR NAME</th>
-                      <th>FIRST NAME</th>
-                      <th>MIDDLE NAME</th>
-                      <th>LAST NAME</th>
-                      <th>SUFFIX</th>
-                      <th>BIRTHDAY</th>
-                      <th>MEMBERSHIP FEE</th>
-                      <th>FORMATTED NAME</th>
-                      <th className="row-action-heading">ACTIONS</th>
+                      <th>Payor Name</th>
+                      <th>First Name</th>
+                      <th>Middle Name</th>
+                      <th>Last Name</th>
+                      <th>Suffix</th>
+                      <th>Birthday</th>
+                      <th>Membership Fee</th>
+                      <th>Formatted Name</th>
+                      <th className="row-action-heading" aria-label="Row actions"></th>
                     </tr>
                   </thead>
                   <tbody>
