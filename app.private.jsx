@@ -1,4 +1,4 @@
-const { useEffect, useRef, useState } = React;
+const { useEffect, useMemo, useRef, useState } = React;
 
 const defaultTrainingExamples = [
   ["dela Cruz, Maria Clara S.", "dela Cruz", "Maria Clara", "S."],
@@ -268,14 +268,34 @@ function parseFullName(value) {
   return { first: givenParts.join(" "), middle, last, suffix, original };
 }
 
-function splitGivenName(given, trainingData) {
+function buildTrainingIndex(trainingData) {
+  const byPayorName = new Map();
+  const learnedFirstNames = [];
+  trainingData.forEach((item) => {
+    const payorName = item.payor_name || item.full_name;
+    const key = nameKey(payorName);
+    if (!byPayorName.has(key)) byPayorName.set(key, item);
+    const firstName = clean(item.first_name);
+    if (firstName) learnedFirstNames.push(firstName);
+  });
+  learnedFirstNames.sort((left, right) => right.length - left.length);
+  const learnedFirstNamesByInitial = new Map();
+  learnedFirstNames.forEach((firstName) => {
+    const firstToken = nameKey(firstName).split(" ")[0];
+    const matches = learnedFirstNamesByInitial.get(firstToken) || [];
+    matches.push(firstName);
+    learnedFirstNamesByInitial.set(firstToken, matches);
+  });
+  return { byPayorName, learnedFirstNamesByInitial };
+}
+
+function splitGivenName(given, trainingIndex) {
   const value = clean(given);
   const normalized = nameKey(value);
-  const learnedFirstNames = trainingData
-    .map((item) => clean(item.first_name))
-    .filter(Boolean)
-    .sort((left, right) => right.length - left.length);
-  const learnedMatch = learnedFirstNames.find((first) => {
+  const firstToken = normalized.split(" ")[0];
+  const learnedNames =
+    trainingIndex.learnedFirstNamesByInitial.get(firstToken) || [];
+  const learnedMatch = learnedNames.find((first) => {
     const firstKey = nameKey(first);
     return normalized === firstKey || normalized.startsWith(`${firstKey} `);
   });
@@ -292,58 +312,19 @@ function splitGivenName(given, trainingData) {
   return { first: value, middle: "" };
 }
 
-function formatRow(row, headers, trainingData) {
-  const payorNameColumn = findColumn(headers, [
-    "Payor Name",
-    "Payor Full Name",
-  ]);
-  const firstColumn = findColumn(headers, [
-    "First Name",
-    "Member First Name",
-    "Payor First Name",
-    "firstname",
-  ]);
-  const middleColumn = findColumn(headers, [
-    "Middle Name",
-    "Member Middle Name",
-    "Payor Middle Name",
-    "middlename",
-  ]);
-  const lastColumn = findColumn(headers, [
-    "Last Name",
-    "Member Last Name",
-    "Payor Last Name",
-    "lastname",
-  ]);
-  const fullColumn =
-    payorNameColumn ||
-    findColumn(headers, [
-      "Full Name",
-      "Full name seen in document",
-      "Name",
-      "Employee Name",
-    ]);
-
-  let first = firstColumn ? clean(row[firstColumn]) : "";
-  let middle = middleColumn ? clean(row[middleColumn]) : "";
-  let last = lastColumn ? clean(row[lastColumn]) : "";
-  let suffix = clean(
-    row[findColumn(headers, ["Suffix", "Payor Suffix", "Member Suffix"])],
-  );
-  const membershipFeeColumn = findColumn(headers, [
-    "Premium",
-    "Membership Fee",
-    "Membership Fee (₱)",
-  ]);
+function formatRow(row, columns, trainingIndex) {
+  const fullColumn = columns.payorName || columns.fullName;
+  let first = columns.first ? clean(row[columns.first]) : "";
+  let middle = columns.middle ? clean(row[columns.middle]) : "";
+  let last = columns.last ? clean(row[columns.last]) : "";
+  let suffix = clean(row[columns.suffix]);
   const membershipFee = membershipFeeValue(
-    membershipFeeColumn ? row[membershipFeeColumn] : "",
+    columns.membershipFee ? row[columns.membershipFee] : "",
   );
   const source = fullColumn
     ? clean(row[fullColumn])
     : [last, first, middle].filter(Boolean).join(", ");
-  const learned = trainingData.find(
-    (item) => nameKey(item.payor_name || item.full_name) === nameKey(source),
-  );
+  const learned = trainingIndex.byPayorName.get(nameKey(source));
   const parsedSource = fullColumn ? parseFullName(source) : null;
 
   if (learned) {
@@ -352,7 +333,7 @@ function formatRow(row, headers, trainingData) {
     last = clean(learned.last_name);
     suffix = suffix || parsedSource.suffix;
   } else if ((!first || !last) && fullColumn) {
-    const given = splitGivenName(parsedSource.first, trainingData);
+    const given = splitGivenName(parsedSource.first, trainingIndex);
     first = first || given.first;
     middle = middle || given.middle || parsedSource.middle;
     last = last || parsedSource.last;
@@ -367,12 +348,7 @@ function formatRow(row, headers, trainingData) {
     if (missing.length) middle = [middle, ...missing].filter(Boolean).join(" ");
   }
   const formatted = formatNameParts(last, first, middle, suffix);
-  const birthDateColumn = findColumn(headers, [
-    "Birth Date",
-    "Birthday",
-    "Date of Birth",
-  ]);
-  const birthDate = birthDateColumn ? clean(row[birthDateColumn]) : "";
+  const birthDate = columns.birthDate ? clean(row[columns.birthDate]) : "";
   return {
     source,
     first,
@@ -385,7 +361,7 @@ function formatRow(row, headers, trainingData) {
   };
 }
 
-function readWorkbook(file, trainingData, onComplete, onError) {
+function readWorkbook(file, trainingIndex, onComplete, onError) {
   const reader = new FileReader();
   reader.onload = (event) => {
     try {
@@ -416,6 +392,48 @@ function readWorkbook(file, trainingData, onComplete, onError) {
         ]),
       );
       const headers = hasHeaders ? firstRow : assumedHeaders;
+      const columns = {
+        payorName: findColumn(headers, ["Payor Name", "Payor Full Name"]),
+        first: findColumn(headers, [
+          "First Name",
+          "Member First Name",
+          "Payor First Name",
+          "firstname",
+        ]),
+        middle: findColumn(headers, [
+          "Middle Name",
+          "Member Middle Name",
+          "Payor Middle Name",
+          "middlename",
+        ]),
+        last: findColumn(headers, [
+          "Last Name",
+          "Member Last Name",
+          "Payor Last Name",
+          "lastname",
+        ]),
+        fullName: findColumn(headers, [
+          "Full Name",
+          "Full name seen in document",
+          "Name",
+          "Employee Name",
+        ]),
+        suffix: findColumn(headers, [
+          "Suffix",
+          "Payor Suffix",
+          "Member Suffix",
+        ]),
+        membershipFee: findColumn(headers, [
+          "Premium",
+          "Membership Fee",
+          "Membership Fee (₱)",
+        ]),
+        birthDate: findColumn(headers, [
+          "Birth Date",
+          "Birthday",
+          "Date of Birth",
+        ]),
+      };
       const dataRows = hasHeaders ? matrix.slice(1) : matrix;
       const rows = dataRows.map((values) =>
         headers.reduce((row, header, index) => {
@@ -427,7 +445,7 @@ function readWorkbook(file, trainingData, onComplete, onError) {
         throw new Error("The selected sheet does not contain any data rows.");
       const formatted = rows.map((row, index) => ({
         id: index + 1,
-        ...formatRow(row, headers, trainingData),
+        ...formatRow(row, columns, trainingIndex),
         raw: row,
       }));
       onComplete({
@@ -857,6 +875,10 @@ function App() {
   const [agentOptions, setAgentOptions] = useState([]);
   const [trainingData, setTrainingData] = useState([]);
   const [trainingStatus, setTrainingStatus] = useState("Loading dataset…");
+  const trainingIndex = useMemo(
+    () => buildTrainingIndex(trainingData),
+    [trainingData],
+  );
   const [templateReady, setTemplateReady] = useState(false);
   const [templateError, setTemplateError] = useState("");
   const [showAnalytics, setShowAnalytics] = useState(false);
@@ -1070,10 +1092,9 @@ function App() {
     setFileName(file.name);
     setIsProcessing(true);
     setPage(1);
-    setSelectedRows([]);
     readWorkbook(
       file,
-      trainingData,
+      trainingIndex,
       (workbookResult) => {
         setResult(workbookResult);
         setIsProcessing(false);
