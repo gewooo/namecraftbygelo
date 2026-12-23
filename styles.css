@@ -1599,48 +1599,26 @@ footer span:first-child {
 .preview-card .table-wrap table {
   min-width: 1194px;
 }
-.row-actions-toolbar {
-  min-height: 58px;
-  padding: 9px 16px;
+.preview-card .table-wrap .row-action-heading {
+  width: 78px;
+  text-align: right;
+}
+.preview-card .table-wrap .row-action-cell {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  border-bottom: 1px solid #edf0f4;
-  background: #fbfcfe;
-}
-.row-actions-copy {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  min-width: 0;
-}
-.row-actions-copy strong {
-  color: #27344a;
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.row-actions-copy span {
-  color: #7d899b;
-  font-size: 10px;
-}
-.row-actions-buttons {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: clamp(24px, 11vw, 170px);
+  justify-content: flex-end;
+  gap: 5px;
 }
 .row-action-button {
-  min-height: 32px;
-  padding: 6px 10px;
+  width: 27px;
+  height: 27px;
+  padding: 0;
   border: 1px solid #cbd9ed;
-  border-radius: 7px;
+  border-radius: 6px;
   background: #edf4ff;
   color: #2676f8;
-  font: 500 10px "Poppins", sans-serif;
+  font: 500 16px/1 "Poppins", sans-serif;
   cursor: pointer;
-  white-space: nowrap;
 }
 .row-action-button:hover:not(:disabled) {
   border-color: #79b4ff;
@@ -1650,16 +1628,6 @@ footer span:first-child {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.dark-mode .row-actions-toolbar {
-  border-color: #304958;
-  background: #1c2b34;
-}
-.dark-mode .row-actions-copy strong {
-  color: #d7e5ec;
-}
-.dark-mode .row-actions-copy span {
-  color: #a8bdc8;
-}
 .dark-mode .row-action-button {
   border-color: #5486dc;
   background: #20365f;
@@ -1667,24 +1635,5 @@ footer span:first-child {
 }
 .dark-mode .row-action-button:hover:not(:disabled) {
   background: #2b4a80;
-}
-@media (max-width: 700px) {
-  .row-actions-toolbar {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 8px;
-    padding: 10px 12px;
-  }
-  .row-actions-copy {
-    flex-wrap: wrap;
-  }
-  .row-actions-buttons {
-    width: 100%;
-    margin-left: 0;
-  }
-  .row-action-button {
-    flex: 1;
-    white-space: normal;
-  }
 }
 .agent-inputs{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.agent-field{flex:0 1 auto}.agent-control{display:flex;align-items:center;gap:4px}.add-agent-button{width:28px;height:28px;border:1px solid #5486dc;border-radius:6px;background:#edf4ff;color:#2676f8;font:700 20px/1 "DM Sans";cursor:pointer}.add-agent-button:hover{background:#dce8ff}.dark-mode .add-agent-button{background:#20365f;border-color:#5486dc;color:#b7d0ff}@media(max-width:900px){.agent-inputs{width:100%}}@media(max-width:700px){.agent-inputs{display:block}.agent-field{display:block}.agent-field+.agent-field{margin-top:8px}.agent-control input{width:calc(100% - 32px)}}

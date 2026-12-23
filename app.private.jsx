@@ -842,7 +842,6 @@ function App() {
   const [isDragging, setIsDragging] = useState(false);
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
-  const [selectedRows, setSelectedRows] = useState([]);
   const [companyDeployment, setCompanyDeployment] = useState("");
   const [companyDeploymentFocused, setCompanyDeploymentFocused] = useState(false);
   const [companyDeploymentSuggestions, setCompanyDeploymentSuggestions] =
@@ -1163,32 +1162,13 @@ function App() {
         : current,
     );
   };
-  const joinSelectedMiddleWithFirst = () => {
+  const moveMiddleWordToFirst = (id) => {
     setResult((current) =>
       current
         ? {
             ...current,
             rows: current.rows.map((row) => {
-              if (!selectedRows.includes(row.id) || !row.middle) return row;
-              const first = [row.first, row.middle].filter(Boolean).join(" ");
-              return {
-                ...row,
-                first,
-                middle: "",
-                formatted: formatNameParts(row.last, first, "", row.suffix),
-              };
-            }),
-          }
-        : current,
-    );
-  };
-  const moveSelectedMiddleWordToFirst = () => {
-    setResult((current) =>
-      current
-        ? {
-            ...current,
-            rows: current.rows.map((row) => {
-              if (!selectedRows.includes(row.id) || !row.middle) return row;
+              if (row.id !== id || !row.middle) return row;
               const [firstMiddleWord, ...remainingMiddleWords] = clean(
                 row.middle,
               ).split(" ");
@@ -1207,13 +1187,13 @@ function App() {
         : current,
     );
   };
-  const moveSelectedLastFirstWordToMiddle = () => {
+  const moveLastFirstWordToMiddle = (id) => {
     setResult((current) =>
       current
         ? {
             ...current,
             rows: current.rows.map((row) => {
-              if (!selectedRows.includes(row.id) || !row.first) return row;
+              if (row.id !== id || !row.first) return row;
               const firstWords = clean(row.first).split(" ");
               if (firstWords.length < 2) return row;
               const lastFirstWord = firstWords.pop();
@@ -1242,22 +1222,6 @@ function App() {
     setAgents([""]);
     setQuery("");
     setPage(1);
-    setSelectedRows([]);
-  };
-  const toggleRowSelection = (id) => {
-    setSelectedRows((current) =>
-      current.includes(id)
-        ? current.filter((rowId) => rowId !== id)
-        : [...current, id],
-    );
-  };
-  const togglePageSelection = () => {
-    const pageIds = pageRows.map((row) => row.id);
-    setSelectedRows((current) =>
-      pageIds.every((id) => current.includes(id))
-        ? current.filter((id) => !pageIds.includes(id))
-        : [...new Set([...current, ...pageIds])],
-    );
   };
   const exportWorkbook = async (rows) => {
     setError("");
@@ -1358,21 +1322,6 @@ function App() {
     }, 500);
     return () => window.clearTimeout(timeout);
   }, [companyDeployment, companyDeploymentFocused, analyticsAccessToken]);
-  const downloadSelected = () => {
-    const selected =
-      result?.rows.filter((row) => selectedRows.includes(row.id)) || [];
-    if (selected.length) {
-      recordAnalyticsEvent("workbook_download", {
-        row_count: selected.length,
-        download_type: "selected",
-      }).then((event) => {
-        if (event) {
-          setAnalyticsEvents((current) => [event, ...current].slice(0, 1000));
-        }
-      });
-      exportWorkbook(selected);
-    }
-  };
   const downloadFormatted = () => {
     recordAnalyticsEvent("workbook_download", {
       row_count: result.rows.length,
@@ -1980,7 +1929,6 @@ function App() {
                   setFileName("");
                   setQuery("");
                   setPage(1);
-                  setSelectedRows([]);
                   setCompanyDeployment("");
                   setCompanyHistoryStatus("");
                   setCompanyHistoryStatusIsError(false);
@@ -1995,14 +1943,6 @@ function App() {
                 onClick={resetFile}
               >
                 Reset File
-              </button>
-              <button
-                className="secondary-button"
-                type="button"
-                disabled={!selectedRows.length || !templateReady}
-                onClick={downloadSelected}
-              >
-                ↓ Selected ({selectedRows.length})
               </button>
               <button
                 className="formatted-button"
@@ -2048,36 +1988,6 @@ function App() {
                   </label>
                 </div>
               </div>
-              <div className="row-actions-toolbar">
-                <div className="row-actions-copy">
-                  <strong>Row Actions</strong>
-                  <span>
-                    {selectedRows.length
-                      ? `${selectedRows.length} row${selectedRows.length === 1 ? "" : "s"} selected`
-                      : "Select rows to enable"}
-                  </span>
-                </div>
-                <div className="row-actions-buttons">
-                  <button
-                    className="row-action-button"
-                    type="button"
-                    disabled={!selectedRows.length}
-                    title="Move the first word of each selected middle name into its first name"
-                    onClick={moveSelectedMiddleWordToFirst}
-                  >
-                    ← Middle to First
-                  </button>
-                  <button
-                    className="row-action-button"
-                    type="button"
-                    disabled={!selectedRows.length}
-                    title="Move the last word of each selected first name to its middle name"
-                    onClick={moveSelectedLastFirstWordToMiddle}
-                  >
-                    First to Middle →
-                  </button>
-                </div>
-              </div>
               <div
                 className="table-wrap"
                 ref={previewTableRef}
@@ -2085,19 +1995,6 @@ function App() {
                 <table>
                   <thead>
                     <tr>
-                      <th>
-                        <input
-                          type="checkbox"
-                          checked={
-                            pageRows.length > 0 &&
-                            pageRows.every((row) =>
-                              selectedRows.includes(row.id),
-                            )
-                          }
-                          onChange={togglePageSelection}
-                          aria-label="Select all rows on this page"
-                        />
-                      </th>
                       <th>#</th>
                       <th>PAYOR NAME</th>
                       <th>FIRST NAME</th>
@@ -2107,19 +2004,12 @@ function App() {
                       <th>BIRTHDAY</th>
                       <th>MEMBERSHIP FEE</th>
                       <th>FORMATTED NAME</th>
+                      <th className="row-action-heading">ACTIONS</th>
                     </tr>
                   </thead>
                   <tbody>
                     {pageRows.map((row) => (
                       <tr key={row.id}>
-                        <td>
-                          <input
-                            type="checkbox"
-                            checked={selectedRows.includes(row.id)}
-                            onChange={() => toggleRowSelection(row.id)}
-                            aria-label={`Select row ${row.id}`}
-                          />
-                        </td>
                         <td className="row-number">
                           {String(row.id).padStart(2, "0")}
                         </td>
@@ -2182,6 +2072,28 @@ function App() {
                         </td>
                         <td className="formatted">
                           {row.formatted || "Needs review"}
+                        </td>
+                        <td className="row-action-cell">
+                          <button
+                            className="row-action-button"
+                            type="button"
+                            disabled={!row.middle}
+                            title="Move the first word of the middle name into the first name"
+                            aria-label={`Move the first word of the middle name into the first name for row ${row.id}`}
+                            onClick={() => moveMiddleWordToFirst(row.id)}
+                          >
+                            ←
+                          </button>
+                          <button
+                            className="row-action-button"
+                            type="button"
+                            disabled={!row.first || clean(row.first).split(" ").length < 2}
+                            title="Move the last word of the first name into the middle name"
+                            aria-label={`Move the last word of the first name into the middle name for row ${row.id}`}
+                            onClick={() => moveLastFirstWordToMiddle(row.id)}
+                          >
+                            →
+                          </button>
                         </td>
                       </tr>
                     ))}
